@@ -100,6 +100,7 @@ of [chapter 05](05-bugs-and-known-gaps.md).
 | CON-068 | Secrets and the files never committed | [04, Section 18](04-tech-stack-and-working-rules.md#18-secrets-and-the-files-that-must-never-be-committed-con-068) |
 | CON-069 | The repository as a map of what is built | [04, Section 19](04-tech-stack-and-working-rules.md#19-the-repository-as-a-map-of-what-is-built-con-069) |
 | CON-070 | How to run and test | [04, Section 20](04-tech-stack-and-working-rules.md#20-how-to-run-and-test-con-070) |
+| CON-071 | The API notes and working rule 3: dated, quoted, open items marked | [04, Section 21](04-tech-stack-and-working-rules.md#21-the-api-notes-and-working-rule-3-con-071) |
 
 ## 2. Glossary
 
@@ -109,6 +110,7 @@ of [chapter 05](05-bugs-and-known-gaps.md).
 | ADR | Architecture decision record: a short file in `docs/adr/` recording a decision the build plan left open (chapter 04, CON-064). |
 | ADV | Average daily dollar volume, the liquidity measure in the universe filter (planned, chapter 01). |
 | API | Application programming interface: the way one program talks to another, such as the broker's or the SEC's web services. |
+| API notes | `docs/API_NOTES.md`: the dated, quoted record of what each external service's documentation says, written before any client is coded (chapter 04, CON-071). |
 | as-of read | A read that returns, for each key, the latest version knowable strictly before a given moment (chapter 02, CON-021). |
 | CIK | Central Index Key, the SEC's permanent number for a filer; the basis of `security_id` (chapter 03, CON-041). |
 | CLI | Command-line interface; here the `ht` command (chapter 03, CON-050). |
@@ -141,4 +143,4 @@ of [chapter 05](05-bugs-and-known-gaps.md).
 
 ## Concepts covered
 
-This chapter teaches no new concept; it indexes CON-001 to CON-070.
+This chapter teaches no new concept; it indexes CON-001 to CON-071.

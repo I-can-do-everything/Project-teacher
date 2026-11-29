@@ -72,7 +72,7 @@ shariah:
   max_impermissible_income_to_total_income: 0.05
 ```
 
-Three ratios and one standard name. The 30%, 30% and 5% ceilings come from the build plan's reading of AAOIFI Shariah Standard 21 and are to be confirmed against the standard text in task P0-06; treat them as "from the build plan, not yet verified". The next line of the block, `market_cap_basis`, was `TBD-by-owner` in the plan and is now `avg_36m` (a 36-month trailing average), set provisionally on the owner's behalf as decision D-02 in `docs/decisions-taken-for-the-owner.md`. The ETF allow-list, with each fund's sleeve, fee and inception date, is in `config/universe.yaml` with `owner_approved: false` until the owner reviews it (D-11), and the prohibited-business list (SEC SIC codes and keywords) is further down the same file. The code that applies these rules, the `halal/` package, is a docstring today and is built in Phase 1 (task P1-09).
+Three ratios and one standard name. The 30%, 30% and 5% ceilings come from the build plan's reading of AAOIFI Shariah Standard 21. Task P0-06 tried to confirm them against the standard text on 2026-11-29 and could not: the build plan's source link returns HTTP 404 (`docs/API_NOTES.md`, status table), so they stay "from the build plan, not verified" until the owner supplies a copy of the standard (GAP-008 in [chapter 05](05-bugs-and-known-gaps.md)). The next line of the block, `market_cap_basis`, was `TBD-by-owner` in the plan and is now `avg_36m` (a 36-month trailing average), set provisionally on the owner's behalf as decision D-02 in `docs/decisions-taken-for-the-owner.md`. The ETF allow-list, with each fund's sleeve, fee, inception date and the index it tracks (all confirmed against the fund pages on 2026-11-29, `docs/API_NOTES.md`), is in `config/universe.yaml` with `owner_approved: false` until the owner reviews it (D-11), and the prohibited-business list (SEC SIC codes and keywords) is further down the same file. The code that applies these rules, the `halal/` package, is a docstring today and is built in Phase 1 (task P1-09).
 
 Two rules of the screen are worth knowing now because they shape the whole decision flow. A buy needs a fresh `compliant` verdict. A sell is always allowed: a holding that turns non-compliant is sold at the next rebalance, and a vendor outage (verdict `unknown`) blocks buys but never forces a fire sale.
 
@@ -90,7 +90,7 @@ A benchmark is the thing you would have done instead. Here it is the simplest ha
 
 The build plan is blunt: the benchmark is hard to beat, most retail machine-learning strategies fail to beat a cheap index after costs, and a correct finding of "no edge" is an acceptable result. A leaky backtest that shows an edge is a failure. This is unusual. Most trading projects define success as "it made money". This one defines success as "the measurement was honest", and leaves open whether the answer is yes or no.
 
-The plan also quotes one outside fact: over the twelve months to July 2026, five halal equity ETFs (SPUS, HLAL, SPWO, UMMA, SPTE) beat the S&P 500 fund SPY, largely because Shariah screens tilt toward technology. That number is from the build plan's source and is not yet verified by this project; it is here to show that the benchmark itself has been a strong performer, which makes beating it harder still.
+The plan also quotes one outside fact: over the twelve months to July 2026, five halal equity ETFs (SPUS, HLAL, SPWO, UMMA, SPTE) beat the S&P 500 fund SPY, largely because Shariah screens tilt toward technology. P0-06 read that source on 2026-11-29 (Halal Terminal's "State of Halal ETFs 2026", a snapshot dated 2026-07-20) and `docs/API_NOTES.md` notes that its twelve-month figures are price returns, not total returns; this project has not recomputed the comparison. The number is here to show that the benchmark itself has been a strong performer, which makes beating it harder still.
 
 ### 3.3 How this project does it
 
@@ -106,7 +106,7 @@ benchmark:                       # owner decision
   pre_inception: proxy           # cap-weighted halal universe net of SPUS fee, checked per ADR
 ```
 
-SPUS (an ETF tracking the S&P 500 Shariah index) is the gate benchmark because it has the longest usable history. HLAL is reported beside it. MNZL is the broadest and cheapest fund but launched in November 2025, so it appears only in live reports. Before SPUS existed, a proxy (our own halal universe, cap-weighted, net of SPUS's fee) stands in, and the plan requires the proxy to track SPUS and HLAL within 1% a year where they overlap or be rejected by ADR. The inception dates and fees are the build plan's values, to be confirmed in P0-06. The benchmark series itself is computed by `labels/` (task P2-03 onward); today `labels/` is a docstring.
+SPUS (an ETF tracking the S&P 500 Shariah index) is the gate benchmark because it has the longest usable history. HLAL is reported beside it. MNZL is the broadest and cheapest fund but launched in November 2025, so it appears only in live reports. Before SPUS existed, a proxy (our own halal universe, cap-weighted, net of SPUS's fee) stands in, and the plan requires the proxy to track SPUS and HLAL within 1% a year where they overlap or be rejected by ADR. The inception dates and fees were confirmed against the fund pages on 2026-11-29 (`docs/API_NOTES.md`, ETF core): every value in `config/universe.yaml` matched. The benchmark series itself is computed by `labels/` (task P2-03 onward); today `labels/` is a docstring.
 
 ### 3.4 What goes wrong without it
 
@@ -242,19 +242,21 @@ Read one day after T0, the store returns 10.0; read four days after, it returns 
 
 **Why it matters here.** This is INV-2 applied to a model's memory instead of a database row. It is the second of the two risks the build plan says are most likely to sink the project (the first is overfitting).
 
-**How this project does it.** The dates live in configuration and are still open.
+**How this project does it.** The dates live in configuration and were set by task P0-06.
 
 `config/base.yaml`, the `llm` block:
 
 ```yaml
 llm:
   models:
-    extract: {id: claude-haiku-5-5, clean_from: TBD-P0-06}
-    review:  {id: claude-fable-5-2, clean_from: TBD-P0-06}
-  # clean_from = that model's training-data cutoff plus 3 months
+    extract: {id: claude-haiku-5-5, clean_from: 2026-10-01}
+    review:  {id: claude-fable-5-2, clean_from: 2026-10-01}
+  # clean_from = that model's training-data cutoff (Jun 2026 for both, see
+  # docs/API_NOTES.md) plus 3 months; D-14 in docs/decisions-taken-for-the-owner.md
+  temperature: omit            # current models reject sampling parameters (D-15)
 ```
 
-Both `clean_from` values are `TBD-P0-06`, and the config loader refuses to run any job that needs a value still marked TBD (chapter 03). The row-level test, T-LEAK-2 (every `claude_live` row's article is dated on or after the `clean_from` of the model recorded for it), is a placeholder owned by P1-15. The `llm/` and `nlp/` packages are docstrings today.
+Both `clean_from` values are `2026-10-01`. They were `TBD-P0-06` until commit 85d1828: Anthropic's model pages, read on 2026-11-29 and quoted in `docs/API_NOTES.md`, give "Training data cutoff | Jun 2026" for both models, and the plan's rule adds three months (decision D-14 in `docs/decisions-taken-for-the-owner.md`). A later date is always safe; an earlier one is not. The same reading changed `temperature` from the plan's `lowest-allowed` to `omit`, because the pages say a non-default `temperature`, `top_p` or `top_k` returns a 400 error on these models (D-15); the planned reproducibility comes from caching each call by prompt version, model ID and input hash, not from a sampling setting. [Chapter 04](04-tech-stack-and-working-rules.md), section 21, explains the notes file these facts come from. The row-level test, T-LEAK-2 (every `claude_live` row's article is dated on or after the `clean_from` of the model recorded for it), is a placeholder owned by P1-15. The `llm/` and `nlp/` packages are docstrings today.
 
 **What goes wrong without it.** A sentiment feature for 2020 articles produced by a model that has read the 2021 follow-ups would show a striking, and entirely false, predictive power.
 
@@ -425,7 +427,7 @@ The build plan's layout also lists `config/prompts/` and about 90 module files t
 
 ## 16. Where the project stands
 
-The project is in Phase 0 (setup) as of 29 November 2026. `docs/PROGRESS.md` is the task log, one row per task. On that date the owner also delegated his pending decisions ("no harmful decisions, nothing that costs, no real money involved"); each one taken under that delegation is recorded with its alternatives in `docs/decisions-taken-for-the-owner.md` (D-01 to D-13) and stays provisional until he confirms it.
+The project is in Phase 0 (setup) as of 29 November 2026. `docs/PROGRESS.md` is the task log, one row per task. On that date the owner also delegated his pending decisions ("no harmful decisions, nothing that costs, no real money involved"); each one taken under that delegation is recorded with its alternatives in `docs/decisions-taken-for-the-owner.md` (D-01 to D-17) and stays provisional until he confirms it.
 
 | Task | What it is | Status |
 |---|---|---|
@@ -436,16 +438,17 @@ The project is in Phase 0 (setup) as of 29 November 2026. `docs/PROGRESS.md` is 
 | P0-08 | `store/`: schemas, writer, as-of reads, dated symbols, the as-of property test | done |
 | P0-10 | Import contracts, T-ARCH-1, and all other invariant tests as strict placeholders | done |
 | P0-12 | Gate definitions ADR | done on the owner's behalf (D-12) |
-| P0-11 | Alerts, dead-man check, `ht doctor` | in progress (no bot token in the build environment) |
-| P0-02, P0-03, P0-06, P0-09 | Keys, broker account, API notes, broker-calendar cross-check | waiting on the owner or on P0-06 |
+| P0-11 | Alerts, dead-man check, `ht doctor` | in progress (the sandbox-key check landed in 85d1828; no bot token in the build environment) |
+| P0-06 | API verification spike, recorded in `docs/API_NOTES.md` | in progress (official documentation read on 2026-11-29; the live calls wait for keys) |
+| P0-02, P0-03, P0-09 | Keys, broker account, broker-calendar cross-check | waiting on the owner or on P0-06 |
 
-Phase 1 has not started; its tasks depend on P0-06, P0-08 and P0-09. Several configuration values are still `TBD`: the `clean_from` dates and the ETF standards (P0-06), the cost model (P2-03), the holdout dates (P2-01). The loader refuses to run a job that needs one, which is the point of the marker (chapter 03).
+Phase 1 has not started; its tasks depend on P0-06, P0-08 and P0-09. Five configuration values are still `TBD` (`ht doctor` lists them): the holdout dates (P2-01), two cost-model values (P2-03) and the regulatory fee table (P0-06, because the broker publishes the rates in its fee schedule, not in its documentation). The `clean_from` dates and the ETF index names were `TBD-P0-06` until commit 85d1828 filled them from the official pages (`docs/API_NOTES.md`). The loader refuses to run a job that needs one, which is the point of the marker (chapter 03).
 
 At commit `c4b787e`, `uv run pytest -q` passes: the 14 invariant tests, the 26 strict placeholders as expected failures, and every unit test. One commit earlier the as-of property test failed on a case where two rows for `sec-a` with the same key, version and `known_at` came back in a different order from two stores holding the same facts; the fix made the last tie-break a hash of the whole row. Chapter 05 tells that bug's story.
 
 ## Where the docs and the code differ
 
-> **Docs and code differ.** The build plan's command table says `ht doctor` "fails on a sandbox screener key". The code (`src/ht/cli.py`, function `cmd_doctor`) checks config, TBD values, environment-variable presence, live variables, alert and dead-man configuration, and prints that the screener check arrives with P0-06 and P0-09. The check does not exist yet.
+> **Docs and code differ, partly closed.** The build plan's command table says `ht doctor` "fails on a sandbox screener key" and checks every external service. Since commit 85d1828 the code (`src/ht/cli.py`, function `cmd_doctor`) fails when `HALAL_API_KEY` starts with `sandbox-`, the prefix Zoya documents (D-17). The reachability checks still do not exist: the command prints that they arrive with P0-06 and P0-09, because no keys are available yet.
 
 > **Docs and code differ.** The build plan's role table names eight roles and 16 packages. The code has 19 packages: `core/`, `nlp/` and `llm/` have no role in the table. Their docstrings in `src/ht/core/__init__.py`, `src/ht/nlp/__init__.py` and `src/ht/llm/__init__.py` define them.
 

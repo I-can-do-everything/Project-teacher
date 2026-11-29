@@ -19,7 +19,7 @@ says so.
 | 01 | [The big picture](01-the-big-picture.md) | What the system is for, who it is for, what "halal" means here, the benchmark and the honest odds, the planned trading day, the eight invariants, the gates, and how the repository is laid out |
 | 02 | [Point-in-time data](02-point-in-time-data.md) | Why a backtest must only see what was knowable at the time, and how the store enforces it: `known_at`, versions, `asof`, the symbol map, the property test |
 | 03 | [Configuration, clock and the live guard](03-configuration-clock-and-the-live-guard.md) | How behaviour comes from layered YAML, how secrets stay out of code and logs, deterministic IDs, the injectable clock and calendar, and what has to be true before live mode may start |
-| 04 | [Tech stack and working rules](04-tech-stack-and-working-rules.md) | Every tool in use and why, the tools still to come, `make check` as the only gate, the architecture contracts, the gates and ADRs, the commit rules, how to run and test |
+| 04 | [Tech stack and working rules](04-tech-stack-and-working-rules.md) | Every tool in use and why, the tools still to come, `make check` as the only gate, the architecture contracts, the gates and ADRs, the commit rules, how to run and test, the dated API notes |
 | 05 | [Bugs and known gaps](05-bugs-and-known-gaps.md) | Every defect found so far as a story, and the gaps between the plan and the code with the task that closes each |
 | 06 | [Concept index](06-concept-index.md) | Every concept with the chapter that teaches it, and a glossary of abbreviations |
 
@@ -59,4 +59,4 @@ lives in the separate `Project-teacher` repository, under `halal-trader/`,
 so the teaching material never mixes with the code it describes. Paths in
 the chapters are relative to the trading repository's root.
 
-<!-- learn: verified-commit=e5e30e9 date=2026-11-29 -->
+<!-- learn: verified-commit=a8cc94b date=2026-11-29 -->

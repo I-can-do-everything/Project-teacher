@@ -8,7 +8,7 @@ What you will learn:
 - How the architecture contracts in `.importlinter` and `tests/invariants/test_arch.py` keep the roles apart
 - What a strict expected-fail placeholder is and why "never weaken a test" depends on it
 - How decisions are recorded as ADRs, how the gates A to D are defined and who signs them
-- How the task log in `docs/PROGRESS.md` and the commit rules keep the history honest
+- How the task log in `docs/PROGRESS.md`, the dated API notes in `docs/API_NOTES.md` and the commit rules keep the history honest
 - How to install, check and run the project on your own machine
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the roles, the packages and the eight invariants, which the contracts here protect).
@@ -301,7 +301,7 @@ The build plan's stack table names more than is installed. None of these is in `
 | Stable-Baselines3 | Reinforcement learning for position sizing only, built last | P3-11 | The plan warns RL on market data overfits easily |
 | `hmmlearn` | Hidden Markov regime model that scales exposure | P3-05 | Shelved with a write-up if it does not beat static weights |
 | Hugging Face `transformers` with `ProsusAI/finbert` | Frozen finance-sentiment scoring of every article, historical and live, pinned to a commit hash | P3-01 (history), P4-02 (live) | The pin is what makes it point-in-time safe; the model knows nothing after its training date |
-| `alpaca-py` | The broker SDK behind the `Broker` interface | P0-09 (read-only), P4-01 (orders) | Waits on P0-06, the API verification spike |
+| `alpaca-py` | The broker SDK behind the `Broker` interface | P0-09 (read-only), P4-01 (orders) | P0-06 has read the trading and data documentation (`docs/API_NOTES.md`, 2026-11-29; PyPI reported version 0.45.0); the live calls that settle the open questions wait for paper keys |
 | Prefect | Scheduler with retries and logs | P6-03 | Only after Gate D |
 | systemd and cron | First scheduler on the server: units for the stream and each job | P4-06 (jobs), P4-12 (deployment) | The owner's Mac is the host until a VPS is approved (D-06) |
 | Telegram or Slack bot | Alerts for every risk event, kill switch, reconciliation difference and the daily summary | P0-11, partly built | `src/ht/ops/alerts.py` has both transports and `ht doctor --send-test-alert`; a test alert has not reached the owner's phone because no bot token exists in the build environment. Telegram was chosen (D-08), Slack stays supported |
@@ -378,7 +378,7 @@ With a plain `xfail`, P2-07 could build the validator, see the suite green, and 
 
 **How this project does it.** `docs/adr/0000-template.md` fixes the shape: a status line (`proposed | accepted | superseded by ADR-MMMM`), a date, a "Needs owner approval" line, then Context, Decision, Alternatives considered, Consequences. Three ADRs exist: ADR-0001 (commit identity, `argparse`, pre-commit shape, strict tooling from the first commit), ADR-0002 (the live guard, see [chapter 03](03-configuration-clock-and-the-live-guard.md)) and ADR-0003 (the gates, next section).
 
-A newer file, `docs/decisions-taken-for-the-owner.md`, holds decisions D-01 to D-13 taken under the owner's written delegation of 2026-11-29 ("take them for me until I'm here"), each with the choices that were open and how to change it. They are provisional until the owner confirms them. Gate sign-offs, `LIVE_APPROVED`, live keys and anything that costs money are explicitly outside that delegation.
+A newer file, `docs/decisions-taken-for-the-owner.md`, holds decisions D-01 to D-17 taken under the owner's written delegation of 2026-11-29 ("take them for me until I'm here"), each with the choices that were open and how to change it. D-14 to D-17 came out of the API notes (section 21): the `clean_from` dates, `temperature: omit`, the CAT fee on buys as well as sells, and the sandbox-key rule in `ht doctor`. They are provisional until the owner confirms them. Gate sign-offs, `LIVE_APPROVED`, live keys and anything that costs money are explicitly outside that delegation.
 
 ## 15. The gates A to D and who signs them (CON-065)
 
@@ -426,7 +426,7 @@ said plainly.
 
 The columns are Task, Status, Date, Commits, Evidence, and "Unverified or open". The last column is the one that makes the log honest: P0-11 says a test alert has not reached the owner's phone; P0-08 says `pandera` is not added; P0-05 says the whole-pipeline replay waits for P4-13. Working rule 8 asks every task to end with "what passed, what failed, what was skipped, what is still unverified", and this column is where it lands. `waiting` and `blocked` are different: `waiting` is on the owner or the calendar and other work continues; `blocked` means a "Done when" cannot be met and the reason is written down (working rule 11).
 
-Today the Commits column reads "see git log" rather than short hashes. The plan asks for the hashes; the log should be tightened when the next tasks land.
+Since commit e5e30e9 the Commits column holds the short hashes the plan asks for (P0-06 and P0-11, for example, both name 85d1828); before that it read "see git log".
 
 ## 17. Commit rules: main only, plain English, one change (CON-067)
 
@@ -452,7 +452,7 @@ The current log follows the shape: `Add the point-in-time store with as-of reads
 
 In Phase 0 the stack is wide but shallow. The runtime libraries are all exercised by real code: `pydantic` and `PyYAML` by `src/ht/core/config.py`, `pyarrow`, Parquet and DuckDB by `src/ht/store/`, `exchange_calendars` and `pandas` by `src/ht/core/calendar.py`, `cryptography` by `src/ht/core/sshsig.py`. Every development tool runs on every commit. Sixteen of the nineteen sub-packages under `src/ht/` hold only a docstring, which is why the import contracts and the `submit` scan pass without effort today. They are in place so that the first line written in `features/` or `llm/` is already constrained.
 
-Measured on 2026-11-29 at commit 2639e46 with `uv run pytest`: 80 passed and 27 xfailed in about 8 seconds; `uv run lint-imports` reports "Contracts: 3 kept, 0 broken".
+Measured on 2026-11-29 at commit a8cc94b with `uv run pytest`: 81 passed and 27 xfailed in about 5 seconds; `uv run lint-imports` reports "Contracts: 3 kept, 0 broken".
 
 ## 20. How to run and test (CON-070)
 
@@ -462,10 +462,10 @@ All commands run from the repository root. Python 3.12 and `uv` must be installe
 | --- | --- | --- |
 | Install | `make install` | Creates `.venv/`, installs every group from `uv.lock`, installs the two pre-commit hooks |
 | Keys | `cp .env.example .env`, then fill in paper and data keys only | Never live keys on a development machine |
-| Health | `uv run ht doctor` | Reports config, `TBD` values, which environment variables are present, alert and dead-man configuration; exits non-zero on a problem |
+| Health | `uv run ht doctor` | Reports config, `TBD` values, which environment variables are present, alert and dead-man configuration; exits 1 on a live variable outside live mode or a `sandbox-` screener key |
 | Everything | `make check` | ruff check, ruff format check, mypy strict, import contracts, then the full test suite. This is what the pre-commit hook runs |
 | Lint only | `make lint` | The four lint steps without tests |
-| Tests only | `make test` or `uv run pytest` | 80 passed, 27 xfailed today |
+| Tests only | `make test` or `uv run pytest` | 81 passed, 27 xfailed today |
 | One area | `uv run pytest -k asof` | Every test whose name contains `asof` |
 | Invariants | `uv run pytest -m invariant` | T-ARCH-1, T-LIVE-1 and the 27 placeholders |
 | Verbose placeholders | `uv run pytest tests/invariants/test_placeholders.py -rx` | Lists each expected failure with the task that will make it pass |
@@ -478,9 +478,35 @@ Commands not yet built (`ht run`, `ht backtest`, `ht replay`, `ht kill`, `ht unf
 
 If `make check` fails on your machine and passes elsewhere, the first suspects are a Python other than 3.12 or a `.venv/` created by something other than `uv sync`. `rm -rf .venv && make install` resets both.
 
+## 21. The API notes and working rule 3 (CON-071)
+
+**The idea.** An external service does what its current documentation says, not what we remember about it. An API notes file is a dated record of what the documentation said on the day it was read, quoted word for word, with every unanswered question marked as unanswered. It sits between reading the documentation and writing the client: the client is coded against the record, and the record can be re-checked when the service changes.
+
+**Why it matters here.** Working rule 3 of the build plan: "Before coding against any external API, read its current official documentation. Record endpoints, limits and quirks, with the date, in `docs/API_NOTES.md`. Do not code an API from memory." The system depends on outside services that change their rules without asking: the broker and its data feed, EDGAR, FRED, two halal screeners, Anthropic, and the ETF issuers' pages. Task P0-06 is the spike that reads them all; the file is its output, and `docs/PROGRESS.md` marks the task in progress until the owner's keys allow the live calls.
+
+**How this project does it.** `docs/API_NOTES.md` opens with its own rules:
+
+```markdown
+What each external service really does, recorded from its current official
+documentation and from calls made against it, with the date. Nothing is
+coded against an API from memory (working rule 3). Quotes are verbatim from
+the page named. "Not stated" means the pages read do not answer; it is not
+a guess at the answer.
+```
+
+Then it follows a fixed shape. A status table says, per service, whether the documentation was read, whether live calls were made, and what the open items need (keys from the owner, in every case). A numbered list of design-changing findings comes next, because those are what the owner must see first: eight on 2026-11-29, among them that Alpaca's CAT fee is charged on buys as well as sells (the plan's cost model charged sells only; D-16), that Alpaca's own pages contradict each other on fractional limit orders, that the pinned Claude models reject sampling parameters (D-15), that Claude Fable 5.2 is a "Covered Model" with 30-day retention of prompts and outputs, that Zoya's keys carry `sandbox-` or `live-` prefixes (D-17), and that Alpaca has no `pdt_check` account field. Each service then has a section headed with the date it was read, for example "Alpaca trading API (read 2026-11-29)", listing the source URLs and quoting the pages. A closing "Still open" list names every question only a live call can answer.
+
+Three findings are already in the code: `llm.models.*.clean_from` and `llm.temperature` in `config/base.yaml` ([chapter 01](01-the-big-picture.md), section 8), the `standard` field of every ETF in `config/universe.yaml`, and `SANDBOX_KEY_PREFIXES` in `src/ht/cli.py` ([chapter 03](03-configuration-clock-and-the-live-guard.md), section 20). The others wait for the tasks that build the cost model (P2-03), the broker client (P0-09) and the Claude client (P1-15).
+
+Two things the file could not do on 2026-11-29. The SEC answered the one EDGAR probe with a block page asking that traffic be declared with a contact in the User-Agent, so EDGAR is read once the owner sets `SEC_USER_AGENT`. And the build plan's link to the AAOIFI standard text returned HTTP 404, so the Shariah thresholds stay "from the build plan, not verified" (GAP-008 in [chapter 05](05-bugs-and-known-gaps.md)).
+
+**What goes wrong without it.** Coded from memory, the Claude client would have sent `temperature` with every request and received a 400 error on each; the cost model would have left out the buy-side CAT fee and flattered every backtest by an amount Gate D exists to catch; and a screener client handed a sandbox key would have gated buys on randomised verdicts. Each was a sentence in the plan that the current documentation contradicted. GAP-002 and GAP-008 in [chapter 05](05-bugs-and-known-gaps.md) record what the notes could not yet settle.
+
+> **Docs and code differ.** The build plan's `llm` block has `temperature: lowest-allowed` and asks P0-06 to "replace each Claude model ID with a dated snapshot ID if the API offers one". The code (`config/base.yaml`) has `temperature: omit` and keeps the dateless IDs `claude-haiku-5-5` and `claude-fable-5-2`: Anthropic's pages, quoted in `docs/API_NOTES.md`, say no dated snapshot exists for them and that the dateless ID "maps to a single, fixed model snapshot". The code is what runs.
+
 ## Where the docs and the code differ
 
-The four notes above, in short: `pandera` is required by the plan and not used (section 11); the 90% branch-coverage rule is not measured by `make check` (section 5); `ht doctor` does not yet fail on a sandbox screener key, which waits for P0-06 (`docs/PROGRESS.md`, P0-11); and ADR-0003 was "proposed" for the owner at 583ab72 but is "accepted provisionally" on his behalf with a 5 basis point Gate D margin since c4b787e (section 15). Observation: at 583ab72 the property test `test_asof_ignores_everything_knowable_at_or_after_t` failed on some runs; c4b787e fixes it (section 6) and the story belongs to [chapter 05](05-bugs-and-known-gaps.md).
+The notes above, in short: `pandera` is required by the plan and not used (section 11); the 90% branch-coverage rule was not measured by `make check` until e5e30e9 (section 5, closed); ADR-0003 was "proposed" for the owner at 583ab72 but is "accepted provisionally" on his behalf with a 5 basis point Gate D margin since c4b787e (section 15); and the plan's `llm` block has a sampling setting and dated model IDs that the code does not, on the documentation's say-so (section 21). An earlier note here, that `ht doctor` did not fail on a sandbox screener key, closed with 85d1828 (D-17; [chapter 03](03-configuration-clock-and-the-live-guard.md), section 20). Observation: at 583ab72 the property test `test_asof_ignores_everything_knowable_at_or_after_t` failed on some runs; c4b787e fixes it (section 6) and the story belongs to [chapter 05](05-bugs-and-known-gaps.md).
 
 ---
 
@@ -508,6 +534,7 @@ The four notes above, in short: `pandera` is required by the plan and not used (
 | CON-068 | Secrets and the files never committed | [Section 18](#18-secrets-and-the-files-that-must-never-be-committed-con-068) |
 | CON-069 | The repository as a map of what is built | [Section 19](#19-the-repository-as-a-map-of-what-is-built-con-069) |
 | CON-070 | How to run and test | [Section 20](#20-how-to-run-and-test-con-070) |
+| CON-071 | The API notes and working rule 3: dated, quoted, open items marked | [Section 21](#21-the-api-notes-and-working-rule-3-con-071) |
 
 ## Check your understanding
 

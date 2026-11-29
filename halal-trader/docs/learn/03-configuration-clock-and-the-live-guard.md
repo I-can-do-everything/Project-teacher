@@ -119,7 +119,7 @@ The first check is INV-7 (long-only, no leverage) written into the loader: a con
 
 **The idea.** Some values are not known yet: a person must decide them or a later task must measure them. A guess would hide that; leaving the key out would block everything else. The middle path is a marker that loads but refuses to be used: `TBD-<who>`, where `<who>` names the owner or the task that sets it.
 
-**Why it matters here.** Phase 0 has 15 such values today (`ht doctor` lists them): `shariah.market_cap_basis` is `TBD-by-owner`, the holdout dates are `TBD-P2-01`, the model cutoffs are `TBD-P0-06`. A backtest that silently ran with no holdout would be worthless, so the gap must become loud exactly when a job reaches for it.
+**Why it matters here.** Phase 0 has five such values today (`ht doctor` lists them): the holdout dates are `TBD-P2-01`, two cost-model values are `TBD-P2-03`, and `costs.regulatory_fees` is `TBD-P0-06` because the broker's fee rates are in its fee schedule, not on its documentation pages (`docs/API_NOTES.md`). There were 13 at commit e5e30e9; commit 85d1828 filled eight of them, the two `clean_from` dates (D-14) and the six ETF `standard` fields, from the official pages. A backtest that silently ran with no holdout would be worthless, so the gap must become loud exactly when a job reaches for it.
 
 **How this project does it.** The marker is a typed string pattern, `TBD = Annotated[str, StringConstraints(pattern=r"^TBD-[A-Za-z0-9-]+$")]`, and fields that may be pending are unions such as `holdout_start: date | TBD`. Then `src/ht/core/config.py`, class `Settings`:
 
@@ -133,7 +133,7 @@ The first check is INV-7 (long-only, no leverage) written into the loader: a con
             raise ConfigNotSet(f"configuration not set: {detail}")
 ```
 
-`unresolved()` walks the resolved dictionary and returns dotted paths like `validation.holdout_start` with their marker. `require(...)` raises `ConfigNotSet` naming the path and who owns the gap. The contract for every future job: call `require` for the values you need at the top, before any work. `test_tbd_values_are_listed_and_refused` proves both halves.
+`unresolved()` walks the resolved dictionary and returns dotted paths like `validation.holdout_start` with their marker. `require(...)` raises `ConfigNotSet` naming the path and who owns the gap. The contract for every future job: call `require` for the values you need at the top, before any work. `test_tbd_values_are_listed_and_refused` in `tests/unit/test_config.py` proves both halves, and since 85d1828 also asserts that `llm.models.extract.clean_from` is no longer pending and reads `2026-10-01`.
 
 **What goes wrong without it.** A `None` or `0` default for a holdout date would let the validation code run and produce a number that looks like evidence.
 
@@ -152,7 +152,7 @@ The first check is INV-7 (long-only, no leverage) written into the loader: a con
         return hashlib.sha256(canonical.encode()).hexdigest()
 ```
 
-`resolved()` is `model_dump(mode="json")`, so dates become ISO strings and enums their values. On this checkout `ht doctor` prints `84458ee8...` for paper and standard; `--mode live` prints a different hash because `mode` is in the dictionary. That is deliberate: the owner signs the live hash, not the paper one. `test_config_hash_is_stable` checks two loads give the same 64 characters.
+`resolved()` is `model_dump(mode="json")`, so dates become ISO strings and enums their values. On this checkout (a8cc94b) `ht doctor` prints `eda9ecd2...` for paper and standard; the hash at e5e30e9 began `1020c628`, and the difference is commit 85d1828 setting the `clean_from` dates and the ETF index names, which is the fingerprint doing its job. `--mode live` prints a different hash because `mode` is in the dictionary. That is deliberate: the owner signs the live hash, not the paper one. `test_config_hash_is_stable` checks two loads give the same 64 characters.
 
 **What goes wrong without it.** Two backtests with different caps would be indistinguishable in the experiment log, and an approval for one config could start a process running another.
 
@@ -445,19 +445,33 @@ The URL comes from `DEADMAN_URL` through `deadman_from_env`. Pinging is best-eff
 **How this project does it.** `src/ht/cli.py`, function `cmd_doctor`, prints one line per check, prefixed `ok`, `warn` or `FAIL`. Today it checks, in order:
 
 1. The config loads for the chosen mode and profile (a `ConfigError` is `FAIL` and exit 1), and prints the config hash.
-2. Which values are still TBD, by dotted path and owner (`warn`; 15 today).
+2. Which values are still TBD, by dotted path and owner (`warn`; five today).
 3. Each name in `ENV_VARS` is set or missing (`warn` only; a development machine may lack several).
-4. Live broker variables outside live mode: `FAIL` and exit 1 (section 17).
-5. Alerts: `warn` if no bot is configured, else the transport class; with `--send-test-alert` it sends one `INFO` alert and fails if not delivered.
-6. Dead-man check: configured, or `warn`.
+4. `HALAL_API_KEY` starting with a sandbox prefix: `FAIL` and exit 1 (since commit 85d1828, decision D-17).
+5. Live broker variables outside live mode: `FAIL` and exit 1 (section 17).
+6. Alerts: `warn` if no bot is configured, else the transport class; with `--send-test-alert` it sends one `INFO` alert and fails if not delivered.
+7. Dead-man check: configured, or `warn`.
+
+Check 4 is the first finding from the API notes ([chapter 04](04-tech-stack-and-working-rules.md), section 21) to reach the code. Zoya's documentation says its keys are prefixed `sandbox-` or `live-` and that sandbox data "is randomized and does not reflect real-world data"; a sandbox key must never gate a buy. `src/ht/cli.py`, constant `SANDBOX_KEY_PREFIXES` and function `cmd_doctor`:
+
+```python
+SANDBOX_KEY_PREFIXES = ("sandbox-",)
+...
+    halal_key = os.environ.get("HALAL_API_KEY", "")
+    if halal_key.startswith(SANDBOX_KEY_PREFIXES):
+        print("FAIL HALAL_API_KEY is a sandbox key; the live gate needs a live key")
+        failures += 1
+```
+
+The prefixes are a tuple so a second vendor's prefix can be added without touching the check. Halal Terminal, the other screener P0-06 read, has one key type and no sandbox, so the rule is harmless there. A missing key is not a failure: that is check 3's `warn`.
 
 The last line is a note: "broker, data, screener and LLM reachability checks arrive with P0-06 and P0-09". The other subcommands (`run`, `backtest`, `replay`, `kill`, `unfreeze`, `sell`, `live-verify`) print "not built yet: this command arrives with task ..." and exit with status 2, so a scheduler can never mistake a stub for a run (`test_unbuilt_commands_say_so`).
 
-**What goes wrong without it.** `test_doctor_runs_clean_in_paper_mode` and `test_doctor_fails_when_live_variables_leak_into_paper` in `tests/unit/test_cli.py` pin the two exit codes that matter. [Chapter 04](04-tech-stack-and-working-rules.md) covers how `make check` runs these tests.
+**What goes wrong without it.** `test_doctor_runs_clean_in_paper_mode`, `test_doctor_fails_when_live_variables_leak_into_paper` and `test_doctor_fails_on_a_sandbox_screener_key` in `tests/unit/test_cli.py` pin the exit codes that matter. The last one sets `HALAL_API_KEY` to `sandbox-abc123`, expects exit 1 and the words "sandbox key" in the output, then sets `live-abc123` and expects exit 0. Without the check, a screener client handed a sandbox key would return randomised verdicts and the halal gate would pass names on noise. [Chapter 04](04-tech-stack-and-working-rules.md) covers how `make check` runs these tests.
 
 ## Where the docs and the code differ
 
-> **Docs and code differ.** `README.md` says `ht doctor` "Checks config, keys and every configured external service", and the build plan adds that it fails on a sandbox screener key. The code (`src/ht/cli.py`, `cmd_doctor`) checks config, TBD values, variable presence, the live-variable rule, and alert and dead-man configuration; no service is contacted except with `--send-test-alert`. Reachability and the sandbox-key check wait for P0-06 and P0-09. The checks listed in section 20 are what runs.
+> **Docs and code differ, partly closed.** `README.md` says `ht doctor` "Checks config, keys and every configured external service", and the build plan adds that it fails on a sandbox screener key. Since commit 85d1828 the code (`src/ht/cli.py`, `cmd_doctor`) does fail on a `sandbox-` key (D-17). It still contacts no service except with `--send-test-alert`; the reachability checks wait for the keys (P0-06, P0-09). The checks listed in section 20 are what runs.
 
 > **Docs and code differ.** The build plan says `mode: live` "refuses to start" unless the guard passes, and A1 says the calendar is "cross-checked daily against the broker's calendar". The code has `assert_may_start` in `src/ht/core/guard.py` with no caller outside the tests, and `src/ht/core/calendar.py` has no cross-check. Both are wired later: the start-up call with the scheduler (P4-06) and the go-live pack (P5-01), the cross-check with the broker client (P0-09).
 

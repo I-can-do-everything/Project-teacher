@@ -8,7 +8,7 @@ What you will learn:
 - How writing teaching material found four of the eight, by forcing every claim to be checked against the code
 - The difference between a code defect, a configuration issue, a documentation defect and a process gap, and why we label them honestly
 - Why a test that passes can still be wrong (BUG-006) and why a property test's generator must follow the data contract (BUG-004)
-- The seven known gaps between the build plan and the code at the end of Phase 0, with the task that closes each one
+- The eight known gaps between the build plan and the code at the end of Phase 0, with the task that closes each one
 - The lessons to carry to other projects
 
 Before this, read: [chapter 02](02-point-in-time-data.md) (the store the first two bugs live in) and [chapter 04](04-tech-stack-and-working-rules.md) (the test and type tools that found them).
@@ -19,7 +19,7 @@ Before this, read: [chapter 02](02-point-in-time-data.md) (the store the first t
 
 Phase 0 was first built as a run of seven commits, all made before the first push to GitHub. A bug found while writing a module in that run was fixed before the module was committed. So the three bugs of round 1 have no fixing commit of their own: the fix is inside the commit that introduced the module, and the "before" code survives only in the error messages we kept. Where this chapter quotes an old line, it says so and labels it as reconstructed.
 
-Round 2 came later, when this teaching folder was written and the pre-commit hook kept running the property test. Each of those five bugs has a real fixing commit, named in its heading, and its "before" code can be read with `git show`. Round 3 holds the known gaps: things the build plan asks for that the code does not yet do, each with the task that closes it. A gap is not a bug; it is scheduled work recorded in `docs/PROGRESS.md`. The current repository head is commit `e5e30e9`. Every fact below was checked against it.
+Round 2 came later, when this teaching folder was written and the pre-commit hook kept running the property test. Each of those five bugs has a real fixing commit, named in its heading, and its "before" code can be read with `git show`. Round 3 holds the known gaps: things the build plan asks for that the code does not yet do, each with the task that closes it. A gap is not a bug; it is scheduled work recorded in `docs/PROGRESS.md`. The current repository head is commit `a8cc94b`. Every fact below was checked against it.
 
 ## 2. Round 1: bugs found while building Phase 0
 
@@ -243,9 +243,9 @@ Each gap names the evidence in `docs/PROGRESS.md` or the code and the task that 
 
 `config/universe.yaml` carries a SIC-code exclusion list and a keyword list for the business screen, headed "a draft for the owner to edit in P0-07", together with the ETF allow-list. The file was first marked `owner_approved: TBD-P0-07`. On 2026-11-29 the owner delegated pending decisions (recorded at the top of `docs/PROGRESS.md`: nothing harmful, nothing that costs, no real money), and decision D-11 in `docs/decisions-taken-for-the-owner.md` adopted both drafts provisionally on the owner's behalf. The marker is now `owner_approved: false`, not `true`, so the code still treats the lists as unapproved and the review stays visible. `docs/PROGRESS.md` shows P0-07 as done on the owner's behalf. The gap closes when the owner reviews the lists and sets `owner_approved: true`. Decisions that need a formal record go through ADRs (chapter 04); the delegated ones live in that one file so the owner can read them in one sitting.
 
-### GAP-002. `ht doctor` cannot yet reach any service or spot a sandbox key
+### GAP-002. `ht doctor` cannot yet reach any service (the sandbox-key half is closed)
 
-The build plan asks `ht doctor` to check "every external service" and to fail on a sandbox screener key. Today `cmd_doctor` in `src/ht/cli.py` checks config, TBD values, which environment variables are set, that no live broker variables are present outside live mode, and the alert and dead-man configuration. It ends with a printed note that reachability checks "arrive with P0-06 and P0-09". The sandbox check needs P0-06 to settle which screener and what a sandbox key looks like. `docs/PROGRESS.md` lists P0-11 as in progress for this reason.
+The build plan asks `ht doctor` to check "every external service" and to fail on a sandbox screener key. The second half closed in commit 85d1828. Task P0-06 read Zoya's documentation on 2026-11-29 and recorded in `docs/API_NOTES.md` that its keys are prefixed `sandbox-` or `live-` and that sandbox data "is randomized and does not reflect real-world data"; decision D-17 in `docs/decisions-taken-for-the-owner.md` made that prefix the rule. `cmd_doctor` in `src/ht/cli.py` now fails with exit 1 when `HALAL_API_KEY` starts with one of `SANDBOX_KEY_PREFIXES`, and `test_doctor_fails_on_a_sandbox_screener_key` in `tests/unit/test_cli.py` proves both the failure and that a `live-` key passes. The first half is still open: the command contacts no service except with `--send-test-alert` and ends with a printed note that reachability checks "arrive with P0-06 and P0-09". Those checks need the keys P0-02 is waiting on. `docs/PROGRESS.md` lists P0-11 as in progress for this reason.
 
 ### GAP-003. No `pandera` checks
 
@@ -265,19 +265,24 @@ P0-11's done criterion is a test alert on the owner's phone. `alerter_from_env` 
 
 ### GAP-007. Commits are unsigned
 
-ADR-0001 (`docs/adr/0001-repository-identity-and-tooling.md`) decides "no commit signing until the owner installs a key of his own", because an unrelated signing key would show every commit as unverified on GitHub. All twelve commits so far are therefore unsigned and authored under the owner's GitHub no-reply address. Closed when the owner installs a signing key on the build machine; the ADR notes that the identity itself is the owner's to correct.
+ADR-0001 (`docs/adr/0001-repository-identity-and-tooling.md`) decides "no commit signing until the owner installs a key of his own", because an unrelated signing key would show every commit as unverified on GitHub. All fifteen commits so far are therefore unsigned and authored under the owner's GitHub no-reply address. Closed when the owner installs a signing key on the build machine; the ADR notes that the identity itself is the owner's to correct.
+
+### GAP-008. The AAOIFI standard text could not be read: the plan's link is dead
+
+The Shariah thresholds in `config/base.yaml` (30% debt, 30% deposits, 5% impermissible income, `standard_version: "SS 21, clauses 3 and 4"`) carry the comment "confirm against the standard text in P0-06". On 2026-11-29 that confirmation failed. The status table in `docs/API_NOTES.md` reads "AAOIFI standard text | no: the plan's source URL returns 404 (checked 2026-11-29)", and its "Still open" list says the thresholds stay marked "from the build plan, not verified" until the owner supplies the standard's text or another official source. The code that will apply them, `halal/`, is a docstring today (P1-09), so nothing runs on an unverified number yet. The gap closes when the owner supplies a copy of Shariah Standard 21 or names another official source, and the comment in `config/base.yaml` becomes a citation.
 
 ### Lessons from round 3
 
 1. Record a gap the moment the plan and the code part ways, with the task that closes it; `docs/PROGRESS.md` has an "Unverified or open" column for exactly this.
 2. A criterion that cannot be tested yet (a phone, an external service, a pipeline) is stated as unproven, not quietly ticked.
 3. Owner decisions are marked `TBD-...` in config so a tool (`ht doctor`) can list them instead of a person having to remember.
+4. A source link in a plan is a claim, not a fact; check it on a date and record the result, dead or alive, before anything depends on it (GAP-008).
 
 ## Where the docs and the code differ
 
 > **Docs and code differ.** The build plan's tech-stack table says every write has `pydantic` models and `pandera` checks. The code (`src/ht/store/schemas.py`) validates rows with its own `validate_row` and has no `pandera`. Row-level validation is what runs (GAP-003).
 
-> **Docs and code differ.** The build plan says `ht doctor` checks every external service and fails on a sandbox screener key. The code (`src/ht/cli.py`) checks config and variables only and prints a note that the rest arrives with P0-06 and P0-09 (GAP-002).
+> **Docs and code differ, partly closed.** The build plan says `ht doctor` checks every external service and fails on a sandbox screener key. Since 85d1828 the code (`src/ht/cli.py`) fails on a `sandbox-` key; otherwise it checks config and variables only and prints a note that reachability arrives with P0-06 and P0-09 (GAP-002).
 
 ---
 
@@ -294,12 +299,13 @@ ADR-0001 (`docs/adr/0001-repository-identity-and-tooling.md`) decides "no commit
 | BUG-007 | Config docstring listed the layers in the wrong order (documentation, b7b6ac0) | [Section 3](#bug-007-the-config-docstring-listed-the-layers-in-the-wrong-order-fixed-in-b7b6ac0) |
 | BUG-008 | 90% store coverage rule not enforced (process gap, e5e30e9) | [Section 3](#bug-008-the-90-store-coverage-rule-was-not-enforced-anywhere-fixed-in-e5e30e9) |
 | GAP-001 | Prohibited-business list and ETF allow-list adopted provisionally (D-11), await the owner's review | [Section 4](#gap-001-the-prohibited-business-list-is-a-draft) |
-| GAP-002 | `ht doctor` has no reachability or sandbox-key check (P0-06, P0-11) | [Section 4](#gap-002-ht-doctor-cannot-yet-reach-any-service-or-spot-a-sandbox-key) |
+| GAP-002 | `ht doctor` has no reachability check; the sandbox-key check landed in 85d1828 (P0-06, P0-11) | [Section 4](#gap-002-ht-doctor-cannot-yet-reach-any-service-the-sandbox-key-half-is-closed) |
 | GAP-003 | No `pandera` checks; validation is row-level | [Section 4](#gap-003-no-pandera-checks) |
 | GAP-004 | Frozen-clock replay proven only at clock level (P4-13) | [Section 4](#gap-004-frozen-clock-replay-identical-twice-is-proven-only-at-the-clock-level) |
 | GAP-005 | Broker-calendar cross-check waits for P0-09 | [Section 4](#gap-005-the-broker-calendar-cross-check-waits-for-the-broker-client) |
 | GAP-006 | No alert has reached the owner's phone (P0-02, P0-11) | [Section 4](#gap-006-no-alert-has-reached-the-owners-phone) |
 | GAP-007 | Commits unsigned until the owner installs a key (ADR-0001) | [Section 4](#gap-007-commits-are-unsigned) |
+| GAP-008 | The AAOIFI standard text could not be read; the plan's link returns 404 (owner) | [Section 4](#gap-008-the-aaoifi-standard-text-could-not-be-read-the-plans-link-is-dead) |
 
 ## Check your understanding
 
@@ -308,7 +314,7 @@ ADR-0001 (`docs/adr/0001-repository-identity-and-tooling.md`) decides "no commit
 3. What would be lost if the third line of `filterwarnings` were replaced by `ignore::DeprecationWarning`?
 4. Why is BUG-003 called a configuration issue rather than a code defect, and why does the distinction matter?
 5. In BUG-004, why was a hash tie-breaker in `asof` not enough on its own, and what does `_dedupe` add?
-6. Which of GAP-001 to GAP-007 can be closed without any decision or key from the owner, and which part of the code changes?
+6. Which of GAP-001 to GAP-008 can be closed without any decision or key from the owner, and which part of the code changes?
 
 <details>
 <summary>Answers</summary>
@@ -318,6 +324,6 @@ ADR-0001 (`docs/adr/0001-repository-identity-and-tooling.md`) decides "no commit
 3. Every deprecation warning in the whole suite would be silenced, including those raised from `ht.*`, which the first line turns into errors. The current third line matches only the one pandas message, so any other deprecation still shows (BUG-003).
 4. No line in `src/ht` was wrong; a third-party library warned and our test configuration made the warning fatal. The fix lives in `pyproject.toml`. Calling it a defect would suggest the calendar code needed changing, which would send a future reader to the wrong file.
 5. The hash only makes every reader agree on which of two conflicting rows wins; it does not make the data right. `_dedupe` in `src/ht/store/writer.py` refuses a batch with two different rows for one key and version, so the conflict is reported at write time instead of silently resolved at read time (BUG-004).
-6. GAP-004 (a pipeline to replay, P4-13) and GAP-005 (the broker client, P0-09) are closed by building code; GAP-003 by adding `pandera` checks next to `validate_row`. GAP-001 (the owner's review of the adopted lists), GAP-002 (which screener), GAP-006 (a bot token) and GAP-007 (a signing key) each need the owner first, as `docs/PROGRESS.md` and `docs/decisions-taken-for-the-owner.md` record.
+6. GAP-004 (a pipeline to replay, P4-13) and GAP-005 (the broker client, P0-09) are closed by building code; GAP-003 by adding `pandera` checks next to `validate_row`. GAP-001 (the owner's review of the adopted lists), the open half of GAP-002 (the keys the reachability checks would use), GAP-006 (a bot token), GAP-007 (a signing key) and GAP-008 (a copy of the standard) each need the owner first, as `docs/PROGRESS.md`, `docs/API_NOTES.md` and `docs/decisions-taken-for-the-owner.md` record.
 
 </details>
