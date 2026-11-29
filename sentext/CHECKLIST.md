@@ -1,0 +1,109 @@
+# sentext: my checklist
+
+Everything here is something only I can do, because it needs my Mac, my
+Google account or a decision. The code side carries on without it, but
+the training runs are what the whole schedule waits on, so sections 1 to
+4 come first.
+
+Tick a box by changing `[ ]` to `[x]`. Every command is also in
+`RUNBOOK.md` in the code repository, with more explanation.
+
+Last updated: Monday 30 November 2026, 00:40.
+
+## 1. Set up the Mac (once, about 20 minutes)
+
+- [ ] Install uv if it is not there: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- [ ] Have about 8 GB of free disk
+- [ ] Clone the code: `git clone https://github.com/I-can-do-everything/SenText.git` then `cd SenText`
+- [ ] Install the training environment: `uv sync --group train`
+- [ ] Run the tests: `uv run pytest` (everything should pass; this is the first time the code runs on a Mac)
+
+If any test fails, stop and send the output.
+
+## 2. Build the corpus (about 10 minutes)
+
+- [ ] `uv run python -m training.data check`
+- [ ] `uv run python -m training.data corpus`
+- [ ] `uv run python -m training.data encode`
+- [ ] The last command should report 3,642,325 documents and 367,018,284 tokens
+
+## 3. Start the Mac run: masked language model
+
+- [ ] Measure the speed: `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark --objective mlm`
+- [ ] Note the tokens per second it prints, and send it
+- [ ] Pick a step count from what it prints. The run has to finish by **Wednesday 2 December, 09:00**. Count the hours the Mac can really run until then and scale the 24 hour figure to match (for 40 hours, multiply it by 40 and divide by 24). Plan short if unsure
+- [ ] Plug the Mac in and start: `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --objective mlm --steps <your number>`
+- [ ] After about an hour, check it is learning: in a second terminal, `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.probe runs/mlm/last.pt`. It should print PASS. Send the table it prints
+
+Good to know: Ctrl-C stops it cleanly and the same command resumes it.
+The step count cannot be changed once the run has started.
+
+## 4. Start the Colab run: replaced token detection
+
+- [ ] Open https://colab.research.google.com, File, Open notebook, GitHub, and find `I-can-do-everything/SenText`, then `notebooks/pretrain_colab.ipynb`
+- [ ] Runtime, Change runtime type, T4 GPU
+- [ ] Run the cells from the top. Allow the Google Drive mount when asked
+- [ ] When the benchmark cell prints, note the tokens per second and send it
+- [ ] In the training cell, set `STEPS` to the benchmark's "3.5 hours" figure for one session, or the total for two sessions if you plan two. Do not change it later
+- [ ] Let the session run (about 3.5 hours). Keep the browser tab open
+- [ ] Optional second session on Tuesday or Wednesday morning: open the notebook again and run every cell. This run has to stop by **Wednesday 2 December, 13:00**
+- [ ] Run the probe cell after a session and send the table
+
+This notebook has not been run on Colab yet. If a cell fails, send the
+error and carry on with the Mac run, which does not depend on it.
+
+## 5. Small things, any time before Wednesday
+
+- [ ] Download the two politeness datasets (plain http, the host's certificate has expired):
+  - `curl -L -O http://zissou.infosci.cornell.edu/convokit/datasets/wikipedia-politeness-corpus/wikipedia-politeness-corpus.zip`
+  - `curl -L -O http://zissou.infosci.cornell.edu/convokit/datasets/stack-exchange-politeness-corpus/stack-exchange-politeness-corpus.zip`
+- [ ] Get their checksums and send both lines: `shasum -a 256 wikipedia-politeness-corpus.zip stack-exchange-politeness-corpus.zip`
+- [ ] Add the two skill zips (project-teacher, slopsquatting-guard) to Claude: claude.ai, Settings, Capabilities, Skills, upload each zip
+
+## 6. Send the logs when a run has been going a while
+
+- [ ] From the Mac, in the SenText folder: `mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/`
+- [ ] `git add benchmarks/logs && git commit -m "Add the masked language model training log" && git push`
+
+## 7. Wednesday 2 December
+
+These steps need code that is not written yet. The exact commands get
+added here when it is.
+
+- [ ] 09:00: stop the Mac run if it has not finished (Ctrl-C)
+- [ ] 13:00: stop the Colab run if it has not finished
+- [ ] Download `last.pt` from Google Drive (`MyDrive/sentext/runs/rtd/`) to the Mac
+- [ ] Run the joint training on both checkpoints (about 1.25 hours each)
+- [ ] Overnight: the three seed runs of the better one (about 5 hours)
+
+## 8. Thursday 3 December
+
+- [ ] Morning: tone probes, calibration and export (about 30 minutes)
+- [ ] Commit the exported model and the result files
+
+## 9. Friday 4 December
+
+- [ ] Make a free Render account (render.com) and connect it to the SenText repository, for the live demo
+- [ ] Optional: make a PyPI account (pypi.org) to publish the package
+- [ ] Turn on GitHub Pages for the repository (Settings, Pages, source: GitHub Actions), for the sample report
+
+## 10. Study, in the gaps
+
+In `sentext/docs/learn/` of this repository. Each chapter ends with a
+quiz.
+
+- [ ] 01 The big picture
+- [ ] 04 Neural network foundations
+- [ ] 05 The tokenizer
+- [ ] 06 The transformer encoder
+- [ ] 07 Pretraining
+- [ ] 12 Tech stack and working rules
+- [ ] 13 Bugs and known gaps
+- [ ] 14 Concept index (the learning path and glossary)
+
+## What to send, in one place
+
+1. Tokens per second from the Mac benchmark and from the Colab benchmark
+2. The probe table from each run
+3. Any error, with the full output
+4. The two politeness checksums
