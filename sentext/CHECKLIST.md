@@ -8,7 +8,7 @@ the training runs are what the whole schedule waits on, so sections 1 to
 Tick a box by changing `[ ]` to `[x]`. Every command is also in
 `RUNBOOK.md` in the code repository, with more explanation.
 
-Last updated: Monday 30 November 2026, 17:45.
+Last updated: Monday 30 November 2026, 18:45.
 
 ## 0. Optional: see what works already (5 minutes)
 
@@ -37,14 +37,20 @@ If any test fails, stop and send the output.
 
 ## 3. Start the Mac run: masked language model
 
-- [ ] Measure the speed: `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark --objective mlm`
-- [ ] Note the tokens per second it prints, and send it
-- [ ] Pick a step count from what it prints. The run has to finish by **Wednesday 2 December, 09:00**. Count the hours the Mac can really run until then and scale the 24 hour figure to match (for 40 hours, multiply it by 40 and divide by 24). Plan short if unsure
-- [ ] Plug the Mac in and start: `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --objective mlm --steps <your number>`
-- [ ] After about an hour, check it is learning: in a second terminal, `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.probe runs/mlm/last.pt`. It should print PASS. Send the table it prints
+The Apple GPU cannot be used: PyTorch 2.15 crashes on it under macOS
+14.4.1. The scripts now notice that and train on the processor, which
+measured 11,503 tokens a second on this Mac (0.97 steps a second). That
+is enough if the run starts on Monday evening.
+
+- [x] Measure the speed (done on Monday: 0.97 steps a second on the CPU)
+- [ ] `git pull`
+- [ ] Plug the Mac in and start the run: `caffeinate -i uv run python -m training.pretrain train --objective mlm --steps 100000`
+- [ ] It should print a note about not using the Apple GPU, then a line every 50 steps. 100,000 steps is about 29 hours at the measured speed, so it should finish early on Wednesday with hours to spare before the 09:00 cut off. Using the Mac for other things slows it down
+- [ ] After about an hour, check it is learning: in a second terminal, `uv run python -m training.probe runs/mlm/last.pt`. It should print PASS. Send the table it prints (this takes a while on the CPU and slows the run while it works)
 
 Good to know: Ctrl-C stops it cleanly and the same command resumes it.
-The step count cannot be changed once the run has started.
+The step count cannot be changed once the run has started. If it has not
+finished by Wednesday 09:00, stop it then; it saves on the way out.
 
 ## 4. Start the Colab run: replaced token detection
 
@@ -79,13 +85,13 @@ The code for this is in the repository now (`RUNBOOK.md`, section 7).
 Start with `git pull` in the SenText folder so the Mac has it.
 
 - [ ] 09:00: stop the Mac run if it has not finished (Ctrl-C; it saves on the way out)
-- [ ] Joint training on the Mac's checkpoint, about an hour and a quarter (an estimate, not timed yet): `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm`
+- [ ] Joint training on the Mac's checkpoint, about two hours on the CPU (an estimate from the measured speed, not timed): `caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm`
 - [ ] 13:00: stop the Colab run if it has not finished
 - [ ] Download `last.pt` from Google Drive (`MyDrive/sentext/runs/rtd/`) and put it at `runs/rtd/last.pt` in the SenText folder
-- [ ] Joint training on the Colab checkpoint: `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/rtd/last.pt --name rtd`
+- [ ] Joint training on the Colab checkpoint: `caffeinate -i uv run python -m training.joint --checkpoint runs/rtd/last.pt --name rtd`
 - [ ] Send the last three lines each run prints (encoder alone, hybrid, similarity)
 - [ ] Push the numbers: `git add benchmarks && git commit -m "Add joint training results" && git push`
-- [ ] Overnight, three more runs one after the other (about 4 hours together): the same command with `--from-scratch --name scratch` in place of the checkpoint, then the winner's command twice more with `--seed 1` and `--seed 2` added
+- [ ] Overnight, three more runs one after the other (about 6 hours together on the CPU): the same command with `--from-scratch --name scratch` in place of the checkpoint, then the winner's command twice more with `--seed 1` and `--seed 2` added
 
 If Colab never gave a GPU, skip the two Colab lines. Everything else
 still works on the Mac's checkpoint alone.
