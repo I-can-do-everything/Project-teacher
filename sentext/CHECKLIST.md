@@ -8,7 +8,15 @@ the training runs are what the whole schedule waits on, so sections 1 to
 Tick a box by changing `[ ]` to `[x]`. Every command is also in
 `RUNBOOK.md` in the code repository, with more explanation.
 
-Last updated: Monday 30 November 2026, 00:40.
+Last updated: Monday 30 November 2026, 16:45.
+
+## 0. Optional: see what works already (5 minutes)
+
+The tool runs end to end on the baseline models. None of this is needed
+for the training runs.
+
+- [ ] After step 1 below: `uv run sentext profile src/sentext/assets/sample.csv --date-column date -o out/` and open `out/sample.sentext.html`
+- [ ] The web demo: `uv sync --extra web --group train`, then `uv run sentext serve`, open http://127.0.0.1:8000 and press "Try the sample"
 
 ## 1. Set up the Mac (once, about 20 minutes)
 
