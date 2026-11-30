@@ -2,7 +2,7 @@
 
 What you will learn:
 
-- Every defect found so far (eight), as a story: what went wrong, how it was found, why it mattered, the fix and the proof
+- Every defect found so far (nine), as a story: what went wrong, how it was found, why it mattered, the fix and the proof
 - Which of them reached the repository and which were caught before a commit
 - The gaps between what the plan promises and what the code does today
 - The lessons that carry over to other projects
@@ -206,7 +206,48 @@ The first draft of that test failed for a reason of its own: it built both train
 - Checking documentation against code is a review. Five of these stories came out of writing this folder, including a correction to one of the earlier stories.
 - Four of the eight stories so far (BUG-003 to BUG-006) are about tests or comments, not about the model. What you use to check the code needs checking too.
 
-## 4. Bugs covered
+## 4. Round 3: the first run on the Mac (30 November 2026)
+
+### BUG-009. The Apple GPU crashed on its first operation, and the first fix was a wrong guess
+
+**What went wrong.** The first command run on the owner's MacBook, the speed benchmark, killed the process before a single step:
+
+```text
+*** Terminating app due to uncaught exception 'NSInvalidArgumentException', reason:
+'-[MPSNDArray arrayViewWithShape:strides:]: unrecognized selector sent to instance ...'
+```
+
+"Unrecognized selector" means PyTorch asked macOS for a function that this macOS does not have. It is not a Python error, so nothing could catch it. The stack under it named PyTorch's routine for linear layers on the Apple GPU.
+
+**How it was found.** By running it. GAP-002 had said since the first evening that nothing had been run on a GPU and that the Apple GPU path was untested. It broke on first contact.
+
+**Why it mattered.** Every training step on the Mac was planned for the Apple GPU. With it unusable, the run that the whole schedule waits on could not start.
+
+**The fix, first version, which was wrong.** Two commits went out before the cause was known. 44a67ff added `--device cpu` so the owner was not blocked, which was sound. c2b14c8 then guessed, from the stack naming linear layers, that only linear layers were affected, and replaced every linear layer in the model with a subclass that computes the same thing as a matrix product plus a bias on Apple GPUs. Its message said plainly that it was a best guess and untested on a Mac.
+
+**What settled it.** Three things the owner ran on the Mac, each a single line: the macOS version, one matrix product on the GPU, and one linear layer on the GPU. macOS was 14.4.1. Both one liners crashed, with the same missing function. A bare matrix product failing means the Apple GPU code of PyTorch 2.15 does not work at all on macOS 14, and rewriting linear layers as matrix products could never have helped.
+
+**The fix, second version.** Commit fb7d9c4 removed the subclass again and changed the rule for choosing a device.
+
+`training/pretrain.py`, function `apple_gpu_is_usable`:
+
+```python
+    release = platform.mac_ver()[0]
+    try:
+        return int(release.split(".")[0]) >= 15
+    except ValueError:
+        return False
+```
+
+`pick_device` now leaves the Apple GPU alone on macOS older than 15, prints why, and uses the processor. `--device mps` still forces the GPU for anyone who wants to try.
+
+**How the fix was proved.** `tests/test_pretrain.py`, test `test_apple_gpu_is_skipped_on_macos_versions_where_it_crashes`, pretends to be on several macOS versions and checks the choice and the printed note. On the Mac itself the benchmark then ran on the processor at 11,503 tokens a second, 0.97 steps a second (the owner's terminal output; the machine is an M1 Pro). At that speed the planned 100,000 steps take about 29 hours, close to what the plan had assumed for the GPU.
+
+Not verified: that macOS 15 and later are actually fine. The code assumes so.
+
+**Lesson.** A stack trace shows where something broke, not how widely. Before fixing the operation it names, run the simplest neighbouring operation and see if that breaks too. Here that was one line and one minute, and it was asked for only after a fix had already been pushed.
+
+## 5. Bugs covered
 
 | ID | Bug | Fixed in | Reached the repository |
 |---|---|---|---|
@@ -218,22 +259,22 @@ The first draft of that test failed for a reason of its own: it built both train
 | BUG-006 | A detector that looked broken, and a first explanation that was wrong | d331a8f, corrected in f9a945b and 48cc5b9 | The test no; the explanation yes |
 | BUG-007 | Nothing tied a checkpoint to its tokenizer or settings | b18bb3a | Yes |
 | BUG-008 | Evaluating a run changed its weights | f9a945b | Yes |
+| BUG-009 | The Apple GPU crashed on its first operation; the first fix was a wrong guess | fb7d9c4 (after 44a67ff and c2b14c8) | Yes, the wrong guess was pushed and then removed |
 
-## 5. Known gaps
+## 6. Known gaps
 
 Each of these is a difference between what the plan (`PLAN.md` in this folder's parent) or the README says and what the code at the verified commit does.
 
 | ID | Gap | Evidence | Closed by |
 |---|---|---|---|
-| GAP-002 | Nothing has been run on a GPU. The Apple GPU path and the half precision path on CUDA are untested; every number so far is from a 4 vCPU cloud machine | No GPU log in the repository | The first benchmark on the Mac and on Colab |
+| GAP-002 | No training has run on a GPU. The Apple GPU turned out to be unusable on the owner's Mac (BUG-009), so the Mac trains on its processor. The half precision path on an NVIDIA GPU, which Colab would use, is still untried | No GPU log in the repository | The first Colab session |
 | GAP-004 | The corpus is narrower than the plan describes. It is Amazon reviews plus GoEmotions comments only, about 99% reviews by document count. DynaSent and the politeness text are not in it | `corpus_texts` in `training/data.py` | Not planned to close before pretraining; a limit to state in the README |
 | GAP-005 | The tokenizer was trained on the first 1,500,000 documents, not the whole corpus | `RUNBOOK.md`, section 2 | Accepted; common words are well covered by then |
 | GAP-006 | The probe passes when the pretrained encoder is more than 2 points ahead on both tasks. That margin is a judgement, not a measured noise level | `run` in `training/probe.py` | Repeating the probe over seeds, if it ever gives a borderline result |
 | GAP-007 | The Apache 2.0 tag on the Amazon polarity dataset was set by its uploader, not by Amazon | `DATA.md` | The licence check before release |
 | GAP-008 | CI does not run the slopsquatting check on the lock file, because that tool is not part of this repository. It is run by hand before each dependency change. CI does run `pip-audit` | `.github/workflows/ci.yml` | Not planned |
 | GAP-009 | Commit c9dd596 has no CI result of its own. Its run was cancelled when the next commit was pushed seconds later, because the workflow cancels a run that is superseded. The next commit, 0c7b942, passed with the same code plus a document | The Actions history | Nothing to fix; a reason not to push twice in a row |
-| GAP-015 | Three safeguards the plan describes are not built: checksums on the downloaded data (revisions are pinned by commit hash instead), a sha256 manifest for the model files, and a lint rule plus a test that stop the package importing training code | `PLAN.md` sections 2 and 4 against the code | The manifest and the import rule arrive with the model loader; data checksums are open |
-| GAP-016 | The plan expects a float export of "about 10.5 MB". 5,257,216 weights at 4 bytes each are 21 MB, so that figure only fits 2 bytes per weight | `PLAN.md` section 5 | Settled when export is built |
+| GAP-015 | Three safeguards the plan describes are not built: checksums on the downloaded data (revisions are pinned by commit hash instead), a sha256 manifest for the baseline model files (the encoder has one, [chapter 10](10-export-and-the-runtime.md), CON-102), and a lint rule plus a test that stop the package importing training code | `PLAN.md` sections 2 and 4 against the code | Open |
 | GAP-017 | The build backend (hatchling) and `pip-audit` are fetched by version, outside the hashed lock file | `pyproject.toml`, `.github/workflows/ci.yml` | Open |
 | GAP-018 | Stopping with Ctrl-C in the middle of a step may save weights one update ahead of the step counter, and a hard kill followed by a resume logs some steps twice in `log.jsonl`. Both are reasoned from the code, not observed | `Trainer.run` in `training/pretrain.py` | Open; neither changes the result of a run that finishes |
 | GAP-019 | The validation share of the corpus is the last 1% of documents, which is all Amazon reviews. Validation accuracy says nothing about the GoEmotions style text | `Corpus.__init__` in `training/pretrain.py`, `corpus_texts` in `training/data.py` | Open |
@@ -243,8 +284,9 @@ Each of these is a difference between what the plan (`PLAN.md` in this folder's 
 | GAP-023 | The probe does not check that a checkpoint's tokenizer hash matches the tokenizer file it loads | `training/probe.py` | Open |
 | GAP-024 | The baseline model file carries a 30,000 by 64 table of weights (about 3.8 MB before compression, in a 4.2 MB file) that turns a text into a small vector, and the pipeline no longer reads that vector. Themes moved to content words ([chapter 03](03-the-profiler.md)) | `predict_rows` in `src/sentext/baseline.py`, `profile` in `src/sentext/pipeline.py` | Dropping the table at the next baseline retrain, unless something comes to need it |
 | GAP-025 | The part of reservoir sampling that replaces a kept row has never run in a test, because no test file has more than 20,000 rows | `profile` in `src/sentext/pipeline.py` | A test with the sample size made small |
-| GAP-026 | The first benchmark on the owner's Mac crashed inside PyTorch's Apple GPU code, in the encoder's first linear layer. Commit c2b14c8 routes linear layers through a matrix product on Apple GPUs as a best guess at a fix; it has not been tried on the Mac yet. Commit 44a67ff added `--device cpu` as a way round | `Linear` in `training/encoder.py` | The next run on the Mac. This becomes a bug story once the outcome is known |
-| GAP-027 | Chapters 08 (joint training and the hybrid), 10 (export and the runtime) and 11 (the web demo) are not written, though their code exists | This folder | Being written next |
+| GAP-028 | The demo's container image installs the `web` extra only, so the hosted demo cannot use the encoder even once a trained one is in the package. The plan's "limit the encoder to about 500 rows" on the hosted demo is not built either | `Dockerfile`, `Settings` in `src/sentext/web.py` | Decided once a real encoder exists and its memory use on the free host is known |
+| GAP-029 | Nothing in CI builds the container image, and `docker build` has never been run. The same install steps were run by hand outside Docker | `.github/workflows/ci.yml` | A build on the host at deployment |
+| GAP-030 | No joint training run on a real pretraining checkpoint exists. Every joint training, export and runtime number in chapters 08 and 10 is from a 30 step smoke model | `benchmarks/results.json` holds the baseline only | The runs on Wednesday |
 
 
 ### Closed gaps
@@ -257,6 +299,9 @@ Each of these is a difference between what the plan (`PLAN.md` in this folder's 
 | GAP-011 | An overstated comment about the cost of scoring every position | BUG-005 |
 | GAP-012 | "16,000 merges" in a docstring | BUG-005 |
 | GAP-013 | Nothing tied a checkpoint or corpus to its tokenizer, and resume checked little | BUG-007 |
+| GAP-016 | The plan expected a float export of "about 10.5 MB" | Export is built and the 32 bit file is 21.3 MB, as 5,257,216 weights at 4 bytes each predict. The plan's figure was wrong. [Chapter 10](10-export-and-the-runtime.md), CON-101 |
+| GAP-026 | The first benchmark on the Mac crashed in PyTorch's Apple GPU code | BUG-009 |
+| GAP-027 | Chapters 08, 10 and 11 were not written though their code existed | Written: [08](08-joint-training-and-the-hybrid.md), [10](10-export-and-the-runtime.md), [11](11-the-web-demo.md) |
 | GAP-014 | No test covered the fused attention path on an all padding row | Commit b18bb3a added `test_both_attention_paths_agree_around_an_all_padding_row` in `tests/test_encoder.py` |
 
 ---

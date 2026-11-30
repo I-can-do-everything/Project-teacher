@@ -5,7 +5,7 @@ What you will learn:
 - The order to learn the concepts in, and what each level needs before it
 - Where every concept is taught, by id
 - What every abbreviation in the chapters stands for
-- Which concepts are still to come, and where they will slot in
+- Which chapter is still to come, and where it will slot in
 
 Bugs (`BUG-nnn`) and gaps (`GAP-nnn`) are listed in [chapter 13](13-bugs-and-known-gaps.md).
 
@@ -141,6 +141,49 @@ Needs first: Levels 4, 5 and 6. All of level 4 is used here: this is where the l
 | CON-063 | Measuring a detector: precision, recall and F1 | [07, section 14](07-pretraining.md#14-measuring-a-detector-precision-recall-and-f1-con-063) |
 | CON-064 | Why the detector tests use grouped tokens | [07, section 15](07-pretraining.md#15-why-the-detector-tests-use-grouped-tokens-con-064) |
 
+### Level 8: one encoder for the tool's jobs
+
+Chapter: [08. Joint training and the hybrid](08-joint-training-and-the-hybrid.md).
+
+Needs first: Level 7 (where the encoder's starting weights come from), Level 6 (mean pooling, CON-038) and from level 2 the two heads, the splits and macro F1 (CON-073 to CON-076). Dropout (CON-015) is what the contrastive loss is built on.
+
+| ID | Concept | Where |
+|---|---|---|
+| CON-090 | One encoder, three jobs at once | [08, section 2](08-joint-training-and-the-hybrid.md#2-one-encoder-three-jobs-at-once-con-090) |
+| CON-091 | The contrastive loss | [08, section 3](08-joint-training-and-the-hybrid.md#3-the-contrastive-loss-con-091) |
+| CON-092 | Balanced batches, and keeping the best weights | [08, section 4](08-joint-training-and-the-hybrid.md#4-balanced-batches-and-keeping-the-best-weights-con-092) |
+| CON-093 | The hybrid: blending two models | [08, section 5](08-joint-training-and-the-hybrid.md#5-the-hybrid-blending-two-models-con-093) |
+| CON-094 | What is and is not known | [08, section 6](08-joint-training-and-the-hybrid.md#6-what-is-and-is-not-known-con-094) |
+
+### Level 9: from a checkpoint to something the tool can run
+
+Chapter: [10. Export and the runtime](10-export-and-the-runtime.md).
+
+Needs first: Level 8, the two attention paths from level 6 (CON-032), and padding (CON-016). Storing a model as plain arrays (CON-078) is the same idea for the baseline.
+
+| ID | Concept | Where |
+|---|---|---|
+| CON-100 | ONNX: a model as a file of plain operations | [10, section 2](10-export-and-the-runtime.md#2-onnx-a-model-as-a-file-of-plain-operations-con-100) |
+| CON-101 | Quantisation, and a gate in front of it | [10, section 3](10-export-and-the-runtime.md#3-quantisation-and-a-gate-in-front-of-it-con-101) |
+| CON-102 | A manifest, and refusing files that do not match | [10, section 4](10-export-and-the-runtime.md#4-a-manifest-and-refusing-files-that-do-not-match-con-102) |
+| CON-103 | Running it, and falling back when it cannot run | [10, section 5](10-export-and-the-runtime.md#5-running-it-and-falling-back-when-it-cannot-run-con-103) |
+| CON-104 | Batching by length, and what speed was measured | [10, section 6](10-export-and-the-runtime.md#6-batching-by-length-and-what-speed-was-measured-con-104) |
+
+### Level 10: the tool on the open internet
+
+Chapter: [11. The web demo](11-the-web-demo.md).
+
+Needs first: Level 3 only. Escaping (CON-087) and the split between user mistakes and bugs (CON-088) are both extended here. None of the neural network levels are needed, so this can be read straight after chapter 03.
+
+| ID | Concept | Where |
+|---|---|---|
+| CON-110 | A job, not a long request | [11, section 2](11-the-web-demo.md#2-a-job-not-a-long-request-con-110) |
+| CON-111 | One worker and a short queue | [11, section 3](11-the-web-demo.md#3-one-worker-and-a-short-queue-con-111) |
+| CON-112 | Limits a sender cannot talk their way past | [11, section 4](11-the-web-demo.md#4-limits-a-sender-cannot-talk-their-way-past-con-112) |
+| CON-113 | Keeping nothing | [11, section 5](11-the-web-demo.md#5-keeping-nothing-con-113) |
+| CON-114 | Telling the browser to distrust the report | [11, section 6](11-the-web-demo.md#6-telling-the-browser-to-distrust-the-report-con-114) |
+| CON-115 | A container, and a free host | [11, section 7](11-the-web-demo.md#7-a-container-and-a-free-host-con-115) |
+
 ### Alongside: the tools the project is built with
 
 Chapter: [12. Tech stack and working rules](12-tech-stack-and-working-rules.md).
@@ -157,14 +200,11 @@ Needs first: Level 1. Read it whenever you want to run something; nothing else d
 
 ## 2. Still to come
 
-These have no chapter yet. For 08, 10 and 11 the code exists and the chapter is being written; 09 waits for real training results. The numbers show where each will sit in the reading order once written.
+One chapter has no text yet, because it waits for real training results.
 
-| Chapter | Level | Concepts it will teach | Needs first |
+| Chapter | Title | Concepts it will teach | Needs first |
 |---|---|---|---|
-| 08 | Joint training and the hybrid | Contrastive learning, multi task training, blending two models. The code exists | Level 7 |
-| 09 | Benchmarks and calibration | Calibration, seeds and intervals, ablations | Chapter 08 |
-| 10 | Export and fast inference | ONNX, quantisation, measuring speed | Chapter 08 |
-| 11 | The web demo | The API, background jobs, upload limits, hosting | Chapter 03 |
+| 09 | Benchmarks and calibration | Calibration, seeds and intervals, ablations, reading the benchmark table | Level 8 |
 
 ## 3. Every concept by id
 
@@ -238,6 +278,22 @@ These have no chapter yet. For 08, 10 and 11 the code exists and the chapter is 
 | CON-086 | A fair sample from a file of unknown length | [03, section 7](03-the-profiler.md#7-a-fair-sample-from-a-file-of-unknown-length-con-086) |
 | CON-087 | The report, and text that must never become markup | [03, section 8](03-the-profiler.md#8-the-report-and-text-that-must-never-become-markup-con-087) |
 | CON-088 | The command line | [03, section 9](03-the-profiler.md#9-the-command-line-con-088) |
+| CON-090 | One encoder, three jobs at once | [08, section 2](08-joint-training-and-the-hybrid.md#2-one-encoder-three-jobs-at-once-con-090) |
+| CON-091 | The contrastive loss | [08, section 3](08-joint-training-and-the-hybrid.md#3-the-contrastive-loss-con-091) |
+| CON-092 | Balanced batches, and keeping the best weights | [08, section 4](08-joint-training-and-the-hybrid.md#4-balanced-batches-and-keeping-the-best-weights-con-092) |
+| CON-093 | The hybrid: blending two models | [08, section 5](08-joint-training-and-the-hybrid.md#5-the-hybrid-blending-two-models-con-093) |
+| CON-094 | What is and is not known | [08, section 6](08-joint-training-and-the-hybrid.md#6-what-is-and-is-not-known-con-094) |
+| CON-100 | ONNX: a model as a file of plain operations | [10, section 2](10-export-and-the-runtime.md#2-onnx-a-model-as-a-file-of-plain-operations-con-100) |
+| CON-101 | Quantisation, and a gate in front of it | [10, section 3](10-export-and-the-runtime.md#3-quantisation-and-a-gate-in-front-of-it-con-101) |
+| CON-102 | A manifest, and refusing files that do not match | [10, section 4](10-export-and-the-runtime.md#4-a-manifest-and-refusing-files-that-do-not-match-con-102) |
+| CON-103 | Running it, and falling back when it cannot run | [10, section 5](10-export-and-the-runtime.md#5-running-it-and-falling-back-when-it-cannot-run-con-103) |
+| CON-104 | Batching by length, and what speed was measured | [10, section 6](10-export-and-the-runtime.md#6-batching-by-length-and-what-speed-was-measured-con-104) |
+| CON-110 | A job, not a long request | [11, section 2](11-the-web-demo.md#2-a-job-not-a-long-request-con-110) |
+| CON-111 | One worker and a short queue | [11, section 3](11-the-web-demo.md#3-one-worker-and-a-short-queue-con-111) |
+| CON-112 | Limits a sender cannot talk their way past | [11, section 4](11-the-web-demo.md#4-limits-a-sender-cannot-talk-their-way-past-con-112) |
+| CON-113 | Keeping nothing | [11, section 5](11-the-web-demo.md#5-keeping-nothing-con-113) |
+| CON-114 | Telling the browser to distrust the report | [11, section 6](11-the-web-demo.md#6-telling-the-browser-to-distrust-the-report-con-114) |
+| CON-115 | A container, and a free host | [11, section 7](11-the-web-demo.md#7-a-container-and-a-free-host-con-115) |
 
 ## 4. Glossary
 
@@ -249,16 +305,20 @@ These have no chapter yet. For 08, 10 and 11 the code exists and the chapter is 
 | CI | Continuous integration: the checks that run on every push. [Chapter 12](12-tech-stack-and-working-rules.md), CON-053 |
 | `[CLS]` | The token put at the start of every text. Id 2. [Chapter 05](05-the-tokenizer.md), CON-024 |
 | CPU, GPU | The general processor and the graphics processor. Training is much faster on a GPU |
+| CSP | Content security policy: a response header telling the browser what a page may load and do. [Chapter 11](11-the-web-demo.md), CON-114 |
 | CUDA | The software layer PyTorch uses to run on NVIDIA GPUs, such as the T4 on Colab |
 | GELU | The activation function inside the feed forward network. [Chapter 06](06-the-transformer-encoder.md), CON-037 |
+| Hybrid | The blend of the encoder's and the baseline's probabilities. [Chapter 08](08-joint-training-and-the-hybrid.md), CON-093 |
 | `[MASK]` | The token that stands in for a hidden token during pretraining. Id 4. [Chapter 07](07-pretraining.md), CON-045 |
 | MLM | Masked language model: pretraining by hiding tokens and predicting them. [Chapter 07](07-pretraining.md), CON-040 |
-| MPS | The software layer PyTorch uses to run on Apple GPUs |
+| MPS | The software layer PyTorch uses to run on Apple GPUs. Not used on the owner's Mac: BUG-009 in [chapter 13](13-bugs-and-known-gaps.md) |
 | NFKC | A Unicode normalisation form that folds look alike characters (full width letters, for example) into their ordinary form. [Chapter 05](05-the-tokenizer.md), CON-023 |
-| ONNX | A file format for trained models that runs without PyTorch. Planned for export, not used yet |
+| ONNX | A file format for trained models that runs without PyTorch. [Chapter 10](10-export-and-the-runtime.md), CON-100 |
+| Polling | Asking a server again and again whether a piece of work is finished. [Chapter 11](11-the-web-demo.md), CON-110 |
 | `[PAD]` | The filler token that brings every text in a batch to the same length. Id 0. [Chapter 04](04-neural-network-foundations.md), CON-016 |
+| Quantisation | Storing weights as 8 bit whole numbers in place of 32 bit decimals, for a file a quarter of the size. [Chapter 10](10-export-and-the-runtime.md), CON-101 |
 | `[SEP]` | The token put at the end of every text, and after every document in the corpus. Id 3. [Chapter 07](07-pretraining.md), CON-043 |
-| TF-IDF | A way of scoring how characteristic a word is of a text. Planned for the baseline models, not built yet |
+| TF-IDF | A way of scoring how characteristic a word is of a text. [Chapter 02](02-text-as-data-and-the-baseline-models.md), CON-071 |
 | `[UNK]` | The token for anything the tokenizer cannot represent. Id 1. [Chapter 05](05-the-tokenizer.md), CON-025 |
 | uv | The tool that manages the Python environment and the lock file. [Chapter 12](12-tech-stack-and-working-rules.md), CON-050 |
 
@@ -266,7 +326,7 @@ These have no chapter yet. For 08, 10 and 11 the code exists and the chapter is 
 
 ## Concepts covered
 
-This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078 and CON-080 to CON-088, which are taught where the tables above say.
+This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078, CON-080 to CON-088, CON-090 to CON-094, CON-100 to CON-104 and CON-110 to CON-115, which are taught where the tables above say.
 
 ## Check your understanding
 

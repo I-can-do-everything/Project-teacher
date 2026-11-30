@@ -902,7 +902,7 @@ As plain arithmetic, 5,257,216 numbers at 4 bytes each (32 bit floats) are 21.0 
 | Statement | Status |
 |---|---|
 | The 10 tests in `tests/test_encoder.py` pass | Run for this chapter with `uv run pytest tests/test_encoder.py`, on CPU |
-| The encoder runs on a GPU (NVIDIA or Apple) | Not run. The code picks a device in `pick_device` in `training/pretrain.py`, but only the CPU branch has been exercised (GAP-002 in [chapter 13](13-bugs-and-known-gaps.md)) |
+| The encoder runs on a GPU (NVIDIA or Apple) | Not on NVIDIA. On the owner's Mac the Apple GPU crashed inside PyTorch on the first linear layer (BUG-009 in [chapter 13](13-bugs-and-known-gaps.md)), so `pick_device` in `training/pretrain.py` now uses the CPU there. Only the CPU branch has trained anything (GAP-002) |
 | Attention in 16 bit floats | Not run. It is only switched on for NVIDIA GPUs |
 | The encoder has been trained | Only a 120 step smoke run (`runs/smoke/`, not in git). The planned run is 100,000 steps, so that is about a thousandth of it. Nothing in this chapter is a statement about what a trained model has learned |
 | Export to ONNX | Not built. No tracked file in the repository mentions ONNX (checked with `git grep`). The hand written attention is described in a code comment as being for export, but nothing uses it for that yet |

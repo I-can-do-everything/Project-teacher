@@ -166,7 +166,7 @@ The command line sets four of these fields: `--steps`, `--objective`, `--checkpo
 | Gradient clipping | total gradient length at most 1.0 | `Trainer.train_step` |
 | Dropout | 0.1, set in `EncoderConfig` in `training/encoder.py`, on in `train_step`, off in `evaluate` | `self.model.train()` and `self.model.eval()` |
 | Half precision | 16 bit floats on NVIDIA only (`self.device.type == "cuda"`), with a gradient scaler | `Trainer.__init__` and `Trainer._precision` |
-| Device | NVIDIA GPU if present, else the Apple GPU, else CPU | `pick_device` |
+| Device | NVIDIA GPU if present, else the Apple GPU on macOS 15 or later, else CPU. `--device` overrides | `pick_device` and `apple_gpu_is_usable` |
 
 The masked language model has 5,306,368 weights: the encoder plus the masked token head (counted for this chapter, and the same total [chapter 06](06-the-transformer-encoder.md) adds up). `make_optimizer` decays 5,275,648 of them, the matrices, and leaves 30,720 alone, the biases and normalisation scales. The replaced token detection model has 5,556,161 ([section 11](#11-replaced-token-detection-a-generator-and-a-discriminator-con-060) adds them up), of which 5,521,664 are decayed and 34,497 are not (counted for this chapter).
 
@@ -1255,10 +1255,11 @@ Then you pick a number from the list for the hours you really have and pass it a
 | Same | mlm, `benchmark`, batch size 128, 30 timed steps | 8,207 tokens per second, 0.71 steps per second | run for this chapter |
 | Same | rtd, 80 step smoke run, batch size 32 | 6,280 to 6,918 tokens per second in the first three log lines | build session, `runs/smoke_rtd/log.jsonl` on that machine |
 | Same | rtd, `benchmark`, batch size 128, 30 timed steps | 6,939 tokens per second, 0.60 steps per second | run for this chapter |
-| Mac (Apple GPU) | | no measurement yet | |
+| Owner's Mac, M1 Pro, on the CPU | mlm, `benchmark`, batch size 128 | 11,503 tokens per second, 0.97 steps per second | sent by the owner on 30 November |
+| Same Mac, Apple GPU | mlm, `benchmark` | crashed inside PyTorch before the first step finished (BUG-009 in [chapter 13](13-bugs-and-known-gaps.md)) | same |
 | NVIDIA GPU (Colab) | | no measurement yet | |
 
-Nothing has run on a GPU at all so far, which is GAP-002 in [chapter 13](13-bugs-and-known-gaps.md).
+At 0.97 steps per second, 100,000 steps take about 29 hours. Nothing has trained on a GPU so far, which is GAP-002 in [chapter 13](13-bugs-and-known-gaps.md).
 
 `PLAN.md` uses 20,000 tokens per second for the Mac and 70,000 for a Colab T4 as planning numbers, and calls them estimates until the speed test is run. They are not measurements.
 
@@ -1487,9 +1488,9 @@ The docstring gives the reason for the small size. A generator as strong as the 
         self.generator = Encoder(small, embeddings=self.encoder.embeddings)
         self.generator_head = MaskedTokenHead(small, self.encoder.embeddings)
         self.discriminator_head = nn.Sequential(
-            Linear(config.hidden_size, config.hidden_size),
+            nn.Linear(config.hidden_size, config.hidden_size),
             nn.GELU(),
-            Linear(config.hidden_size, 1),
+            nn.Linear(config.hidden_size, 1),
         )
 ```
 

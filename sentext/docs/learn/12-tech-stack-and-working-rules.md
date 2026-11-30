@@ -677,7 +677,7 @@ Now all 75 tests run. On the 4 CPU machine used for this chapter the suite took 
 
 Notes on the two unfamiliar parts of those commands, both from `RUNBOOK.md`:
 
-- `PYTORCH_ENABLE_MPS_FALLBACK=1` matters only on a Mac. If the Apple GPU backend lacks an operation, PyTorch runs that one on the CPU instead of stopping.
+- `PYTORCH_ENABLE_MPS_FALLBACK=1` matters only on a Mac that trains on its Apple GPU. If the GPU backend lacks an operation, PyTorch runs that one on the CPU instead of stopping. On macOS older than 15 the scripts train on the CPU anyway (BUG-009 in [chapter 13](13-bugs-and-known-gaps.md)) and the variable does nothing.
 - `caffeinate -i` is a macOS command that keeps the machine awake while the command after it runs. Leave it out on Linux.
 
 The tokenizer does not need training again unless the corpus or the text splitting changes. The command for that is in `RUNBOOK.md`, section 2.

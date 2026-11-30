@@ -13,9 +13,8 @@ Where the build plan and the code differ, the chapter teaches the code and
 says so.
 
 The project is being built over five days and this folder grows with it.
-A chapter is written when its code lands. Chapters 08, 10 and 11 are
-next: joint training, export and the web demo are in the code but not
-yet taught here. Chapter 09 waits for real training results.
+A chapter is written when its code lands. Chapter 09, on benchmarks and
+calibration, waits for real training results.
 
 ## Reading order
 
@@ -28,14 +27,18 @@ yet taught here. Chapter 09 waits for real training results.
 | 05 | [The tokenizer](05-the-tokenizer.md) | Why text is split into pieces of words, how byte pair encoding learns its merges, how the fast trainer works and how it is checked, how text is encoded |
 | 06 | [The transformer encoder](06-the-transformer-encoder.md) | Embeddings, attention worked by hand, heads, the mask, residuals, normalisation, pooling, the masked token head, and a parameter count that adds up |
 | 07 | [Pretraining](07-pretraining.md) | The masked language model, the pinned datasets, keeping test text out of the corpus, the corpus on disk, deterministic batches, masking, exact resume, the speed benchmark, the linear probe, and the second method: replaced token detection, how its guesses are sampled, how a detector is measured, and running it on Colab |
+| 08 | [Joint training and the hybrid](08-joint-training-and-the-hybrid.md) | Training sentiment, emotion and similarity in one encoder at once, the contrastive loss, balanced batches and keeping the best weights, blending the encoder with the baseline, and what is not yet known |
+| 10 | [Export and the runtime](10-export-and-the-runtime.md) | ONNX, quantisation and the gate that decides on it, the manifest with hashes, running the encoder without PyTorch and falling back when it cannot run, batching by length |
+| 11 | [The web demo](11-the-web-demo.md) | Background jobs and polling, one worker and a short queue, upload limits that cannot be lied to, keeping nothing, the sandboxed report, the container image |
 | 12 | [Tech stack and working rules](12-tech-stack-and-working-rules.md) | uv and the hashed lock file, supply chain care, the src layout and dependency groups, the CI jobs, ruff, mypy and pytest, every tool in use and why |
-| 13 | [Bugs and known gaps](13-bugs-and-known-gaps.md) | Every defect found so far as a story (eight), including one where the first explanation was wrong, and the gaps between the plan and the code |
+| 13 | [Bugs and known gaps](13-bugs-and-known-gaps.md) | Every defect found so far as a story (nine), including two where the first explanation or fix was wrong, and the gaps between the plan and the code |
 | 14 | [Concept index](14-concept-index.md) | The order to learn the concepts in and what each level needs first, every concept by id, and a glossary |
 
 Read 01 first, then 02 and 03: together they cover the whole working
 tool and need nothing else. The neural network chapters follow in the
-order 04, 05, 06, 07; chapter 05 does not need 04, so those two can be
-swapped. Chapter 12 can be read at any point. Chapter 14 has the full
+order 04, 05, 06, 07, 08, 10; chapter 05 does not need 04, so those two
+can be swapped. Chapter 11 needs only 03. Chapter 12 can be read at any
+point. Chapter 14 has the full
 learning path with the prerequisites of each level.
 
 ## How to use this folder
@@ -70,4 +73,4 @@ folder lives in the separate `Project-teacher` repository, under
 describes. Paths in the chapters are relative to the code repository's
 root. The build plan is [PLAN.md](../../PLAN.md).
 
-<!-- learn: verified-commit=c2b14c8 date=2026-11-30 -->
+<!-- learn: verified-commit=fb7d9c4 date=2026-11-30 -->

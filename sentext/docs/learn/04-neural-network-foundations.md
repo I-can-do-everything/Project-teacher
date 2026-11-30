@@ -681,7 +681,7 @@ The plan has two machines doing the long runs: a MacBook, and a free Colab sessi
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.half_precision)
 ```
 
-`cuda` is PyTorch's name for an NVIDIA GPU. The flag is True only there. `pick_device` in the same file chooses `cuda` first, then `mps` (the GPU in an Apple silicon Mac), then `cpu`.
+`cuda` is PyTorch's name for an NVIDIA GPU. The flag is True only there. `pick_device` in the same file chooses `cuda` first, then `mps` (the GPU in an Apple silicon Mac) if the Mac runs macOS 15 or later, then `cpu`. On older macOS it skips the Apple GPU and prints a note, because PyTorch 2.15 crashed on it under macOS 14.4.1 (BUG-009 in [chapter 13](13-bugs-and-known-gaps.md)). `--device` or the `SENTEXT_DEVICE` variable overrides the choice.
 
 `training/pretrain.py`, method `_precision` of class `Trainer`:
 
@@ -722,7 +722,7 @@ The scaler's factor is part of the training state, so `Trainer.save` stores `"sc
 
 - **Half precision without a scaler:** small gradients become zero, the affected weights stop learning, and no error is raised. The loss curve only looks a little worse than it should.
 - **Clipping before unscaling:** covered in the next section.
-- **A gap to be honest about:** every test runs on a CPU (`CPU = torch.device("cpu")` in `tests/test_pretrain.py`), and CI has no GPU. The mixed precision path and the Apple GPU path have never been exercised by a test. Chapter 13 ([13-bugs-and-known-gaps.md](13-bugs-and-known-gaps.md)) records this as GAP-002.
+- **A gap to be honest about:** every test runs on a CPU (`CPU = torch.device("cpu")` in `tests/test_pretrain.py`), and CI has no GPU. The mixed precision path has never been exercised by a test, and the one time the Apple GPU path ran, on the owner's Mac, it crashed inside PyTorch (BUG-009). Chapter 13 ([13-bugs-and-known-gaps.md](13-bugs-and-known-gaps.md)) records this as GAP-002.
 
 ## 10. Gradient clipping (CON-018)
 
