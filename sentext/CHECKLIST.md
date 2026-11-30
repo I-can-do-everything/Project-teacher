@@ -8,7 +8,7 @@ the training runs are what the whole schedule waits on, so sections 1 to
 Tick a box by changing `[ ]` to `[x]`. Every command is also in
 `RUNBOOK.md` in the code repository, with more explanation.
 
-Last updated: Monday 30 November 2026, 16:45.
+Last updated: Monday 30 November 2026, 17:15.
 
 ## 0. Optional: see what works already (5 minutes)
 
@@ -73,16 +73,22 @@ error and carry on with the Mac run, which does not depend on it.
 - [ ] From the Mac, in the SenText folder: `mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/`
 - [ ] `git add benchmarks/logs && git commit -m "Add the masked language model training log" && git push`
 
-## 7. Wednesday 2 December
+## 7. Wednesday 2 December: joint training
 
-These steps need code that is not written yet. The exact commands get
-added here when it is.
+The code for this is in the repository now (`RUNBOOK.md`, section 7).
+Start with `git pull` in the SenText folder so the Mac has it.
 
-- [ ] 09:00: stop the Mac run if it has not finished (Ctrl-C)
+- [ ] 09:00: stop the Mac run if it has not finished (Ctrl-C; it saves on the way out)
+- [ ] Joint training on the Mac's checkpoint, about an hour and a quarter (an estimate, not timed yet): `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm`
 - [ ] 13:00: stop the Colab run if it has not finished
-- [ ] Download `last.pt` from Google Drive (`MyDrive/sentext/runs/rtd/`) to the Mac
-- [ ] Run the joint training on both checkpoints (about 1.25 hours each)
-- [ ] Overnight: the three seed runs of the better one (about 5 hours)
+- [ ] Download `last.pt` from Google Drive (`MyDrive/sentext/runs/rtd/`) and put it at `runs/rtd/last.pt` in the SenText folder
+- [ ] Joint training on the Colab checkpoint: `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.joint --checkpoint runs/rtd/last.pt --name rtd`
+- [ ] Send the last three lines each run prints (encoder alone, hybrid, similarity)
+- [ ] Push the numbers: `git add benchmarks && git commit -m "Add joint training results" && git push`
+- [ ] Overnight, three more runs one after the other (about 4 hours together): the same command with `--from-scratch --name scratch` in place of the checkpoint, then the winner's command twice more with `--seed 1` and `--seed 2` added
+
+If Colab never gave a GPU, skip the two Colab lines. Everything else
+still works on the Mac's checkpoint alone.
 
 ## 8. Thursday 3 December
 
