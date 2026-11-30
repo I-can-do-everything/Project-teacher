@@ -403,12 +403,14 @@ What the three jobs prove together, and what they do not:
 |---|---|
 | The lock is in step and installs with hashes | Anything on a GPU. The runners are CPU only, so the Apple GPU path and half precision on NVIDIA are untested (GAP-002 in chapter 13) |
 | Lint, format and strict types on Python 3.12, 3.13 and 3.14 | The model code on Python 3.12 or 3.14: `train-tests` runs on 3.13 only |
-| The tests that need no PyTorch, on three Python versions (31 in a local run on Python 3.13) | PyTorch 2.14: the lock pins 2.15.0 (section 10) |
-| All 75 tests, with PyTorch, on Python 3.13 on Linux | macOS or Windows: every job runs on `ubuntu-latest` |
+| The tests that need no PyTorch, on three Python versions | PyTorch 2.14: the lock pins 2.15.0 (section 10) |
+| Every test, with PyTorch, on Python 3.13 on Linux (252 at commit `4a142e0`) | macOS or Windows: every job runs on `ubuntu-latest` |
 | No known vulnerability in any locked version on the day of the run | That package names are trustworthy (section 2.3), or that a long training run gives a good model |
 | | The Colab notebook. No job opens it, lints it or runs it (section 5.3) |
 
 The same commands were run locally for this chapter at commit `b35f6d1`, in an environment with the train group on Python 3.13: `ruff check` reported no errors, `ruff format --check` reported 18 files already formatted, `mypy` reported no issues in 2 source files, and `pytest` passed 75 tests. The results of the hosted CI runs were not checked for this chapter. Chapter 13 discusses them under GAP-009.
+
+**A second workflow publishes the sample report.** `.github/workflows/pages.yml` runs when the package or the lock file changes. It installs the plain package with `uv sync --locked --no-dev`, runs `sentext profile` on the packaged sample file, and deploys the resulting page to GitHub Pages. Publishing needs Pages switched on in the repository settings, which only the owner can do, so the workflow first asks GitHub whether it is. If not, it stops after building the report and prints a notice, and the run stays green. At commit `4a142e0` that is the state: built, not published (GAP-032 in [chapter 13](13-bugs-and-known-gaps.md)). Even unpublished it is a useful check: it is the only job that runs the command line tool from an install with no extras at all.
 
 ### 4.4 What goes wrong without it
 

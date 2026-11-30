@@ -5,7 +5,7 @@ What you will learn:
 - The order to learn the concepts in, and what each level needs before it
 - Where every concept is taught, by id
 - What every abbreviation in the chapters stands for
-- Which chapter is still to come, and where it will slot in
+- What existing chapters will gain once more is built and measured
 
 Bugs (`BUG-nnn`) and gaps (`GAP-nnn`) are listed in [chapter 13](13-bugs-and-known-gaps.md).
 
@@ -184,6 +184,19 @@ Needs first: Level 3 only. Escaping (CON-087) and the split between user mistake
 | CON-114 | Telling the browser to distrust the report | [11, section 6](11-the-web-demo.md#6-telling-the-browser-to-distrust-the-report-con-114) |
 | CON-115 | A container, and a free host | [11, section 7](11-the-web-demo.md#7-a-container-and-a-free-host-con-115) |
 
+### Level 11: trusting the numbers
+
+Chapter: [09. Benchmarks and calibration](09-benchmarks-and-calibration.md).
+
+Needs first: Level 2 only, for what exists today: the baseline's features (CON-071) and its scores (CON-076). It can be read straight after chapter 02. The rows the tables will gain come from Level 8 (CON-094).
+
+| ID | Concept | Where |
+|---|---|---|
+| CON-120 | One source for every published number | [09, section 2](09-benchmarks-and-calibration.md#2-one-source-for-every-published-number-con-120) |
+| CON-121 | Behaviour checks | [09, section 3](09-benchmarks-and-calibration.md#3-behaviour-checks-con-121) |
+| CON-122 | What the baseline got | [09, section 4](09-benchmarks-and-calibration.md#4-what-the-baseline-got-con-122) |
+| CON-123 | Pinning down what a model does today | [09, section 5](09-benchmarks-and-calibration.md#5-pinning-down-what-a-model-does-today-con-123) |
+
 ### Alongside: the tools the project is built with
 
 Chapter: [12. Tech stack and working rules](12-tech-stack-and-working-rules.md).
@@ -200,11 +213,14 @@ Needs first: Level 1. Read it whenever you want to run something; nothing else d
 
 ## 2. Still to come
 
-One chapter has no text yet, because it waits for real training results.
+Every chapter now has text. What is still to be added to existing chapters, once it is built or measured:
 
-| Chapter | Title | Concepts it will teach | Needs first |
-|---|---|---|---|
-| 09 | Benchmarks and calibration | Calibration, seeds and intervals, ablations, reading the benchmark table | Level 8 |
+| Chapter | What it will gain | Waits for |
+|---|---|---|
+| 08 | Real scores for the encoder and the hybrid, in place of the smoke run | The joint training runs |
+| 09 | Calibration, results over several seeds, the behaviour checks on the encoder | Calibration being built, and the same runs |
+| 10 | The gate's decision on a real model, and speed on longer texts | The export of the winning model |
+| 11 | The hosted demo and what the free host can carry | Deployment |
 
 ## 3. Every concept by id
 
@@ -294,6 +310,10 @@ One chapter has no text yet, because it waits for real training results.
 | CON-113 | Keeping nothing | [11, section 5](11-the-web-demo.md#5-keeping-nothing-con-113) |
 | CON-114 | Telling the browser to distrust the report | [11, section 6](11-the-web-demo.md#6-telling-the-browser-to-distrust-the-report-con-114) |
 | CON-115 | A container, and a free host | [11, section 7](11-the-web-demo.md#7-a-container-and-a-free-host-con-115) |
+| CON-120 | One source for every published number | [09, section 2](09-benchmarks-and-calibration.md#2-one-source-for-every-published-number-con-120) |
+| CON-121 | Behaviour checks | [09, section 3](09-benchmarks-and-calibration.md#3-behaviour-checks-con-121) |
+| CON-122 | What the baseline got | [09, section 4](09-benchmarks-and-calibration.md#4-what-the-baseline-got-con-122) |
+| CON-123 | Pinning down what a model does today | [09, section 5](09-benchmarks-and-calibration.md#5-pinning-down-what-a-model-does-today-con-123) |
 
 ## 4. Glossary
 
@@ -302,6 +322,7 @@ One chapter has no text yet, because it waits for real training results.
 | AdamW | The optimizer used for pretraining: Adam with weight decay applied separately from the gradient. [Chapter 04](04-neural-network-foundations.md), CON-013 |
 | B, T, H | Batch size, number of tokens in the longest text of the batch, hidden size. The shape letters used in `training/encoder.py`. [Chapter 04](04-neural-network-foundations.md), CON-010 |
 | BPE | Byte pair encoding, the method the tokenizer uses to split words into pieces. [Chapter 05](05-the-tokenizer.md), CON-021 |
+| Calibration | Whether a model's stated confidence matches how often it is right. Planned, not built. [Chapter 09](09-benchmarks-and-calibration.md), section 6 |
 | CI | Continuous integration: the checks that run on every push. [Chapter 12](12-tech-stack-and-working-rules.md), CON-053 |
 | `[CLS]` | The token put at the start of every text. Id 2. [Chapter 05](05-the-tokenizer.md), CON-024 |
 | CPU, GPU | The general processor and the graphics processor. Training is much faster on a GPU |
@@ -310,6 +331,7 @@ One chapter has no text yet, because it waits for real training results.
 | GELU | The activation function inside the feed forward network. [Chapter 06](06-the-transformer-encoder.md), CON-037 |
 | Hybrid | The blend of the encoder's and the baseline's probabilities. [Chapter 08](08-joint-training-and-the-hybrid.md), CON-093 |
 | `[MASK]` | The token that stands in for a hidden token during pretraining. Id 4. [Chapter 07](07-pretraining.md), CON-045 |
+| Minimal pair | Two sentences that differ in exactly one thing, used to test what a model reacts to. [Chapter 09](09-benchmarks-and-calibration.md), CON-121 |
 | MLM | Masked language model: pretraining by hiding tokens and predicting them. [Chapter 07](07-pretraining.md), CON-040 |
 | MPS | The software layer PyTorch uses to run on Apple GPUs. Not used on the owner's Mac: BUG-009 in [chapter 13](13-bugs-and-known-gaps.md) |
 | NFKC | A Unicode normalisation form that folds look alike characters (full width letters, for example) into their ordinary form. [Chapter 05](05-the-tokenizer.md), CON-023 |
@@ -326,7 +348,7 @@ One chapter has no text yet, because it waits for real training results.
 
 ## Concepts covered
 
-This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078, CON-080 to CON-088, CON-090 to CON-094, CON-100 to CON-104 and CON-110 to CON-115, which are taught where the tables above say.
+This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078, CON-080 to CON-088, CON-090 to CON-094, CON-100 to CON-104, CON-110 to CON-115 and CON-120 to CON-123, which are taught where the tables above say.
 
 ## Check your understanding
 

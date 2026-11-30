@@ -8,7 +8,7 @@ the training runs are what the whole schedule waits on, so sections 1 to
 Tick a box by changing `[ ]` to `[x]`. Every command is also in
 `RUNBOOK.md` in the code repository, with more explanation.
 
-Last updated: Monday 30 November 2026, 18:45.
+Last updated: Monday 30 November 2026, 19:30.
 
 ## 0. Optional: see what works already (5 minutes)
 
@@ -72,6 +72,7 @@ error and carry on with the Mac run, which does not depend on it.
   - `curl -L -O http://zissou.infosci.cornell.edu/convokit/datasets/wikipedia-politeness-corpus/wikipedia-politeness-corpus.zip`
   - `curl -L -O http://zissou.infosci.cornell.edu/convokit/datasets/stack-exchange-politeness-corpus/stack-exchange-politeness-corpus.zip`
 - [ ] Get their checksums and send both lines: `shasum -a 256 wikipedia-politeness-corpus.zip stack-exchange-politeness-corpus.zip`
+- [ ] Turn on GitHub Pages so the sample report is published: in the SenText repository, Settings, Pages, and under Source choose "GitHub Actions". Then Actions, "Sample report", "Run workflow". The report should appear at https://i-can-do-everything.github.io/SenText/ a minute later. Tell me when it is on and I will link it from the README
 - [ ] Add the two skill zips (project-teacher, slopsquatting-guard) to Claude: claude.ai, Settings, Capabilities, Skills, upload each zip
 
 ## 6. Send the logs when a run has been going a while
@@ -90,7 +91,8 @@ Start with `git pull` in the SenText folder so the Mac has it.
 - [ ] Download `last.pt` from Google Drive (`MyDrive/sentext/runs/rtd/`) and put it at `runs/rtd/last.pt` in the SenText folder
 - [ ] Joint training on the Colab checkpoint: `caffeinate -i uv run python -m training.joint --checkpoint runs/rtd/last.pt --name rtd`
 - [ ] Send the last three lines each run prints (encoder alone, hybrid, similarity)
-- [ ] Push the numbers: `git add benchmarks && git commit -m "Add joint training results" && git push`
+- [ ] Put the new numbers into the README table: `uv run python -m benchmarks.table --write` (a test fails in CI if this step is skipped)
+- [ ] Push the numbers: `git add benchmarks README.md && git commit -m "Add joint training results" && git push`
 - [ ] Overnight, three more runs one after the other (about 6 hours together on the CPU): the same command with `--from-scratch --name scratch` in place of the checkpoint, then the winner's command twice more with `--seed 1` and `--seed 2` added
 
 If Colab never gave a GPU, skip the two Colab lines. Everything else
@@ -104,13 +106,13 @@ The code for this is in the repository too (`RUNBOOK.md`, section 8).
 - [ ] Export it (replace `mlm` with the winner's name): `uv run python -m training.export runs/joint/mlm/model.pt`
 - [ ] It prints the scores of the 32 bit and the 8 bit version and which one it kept. Send those lines
 - [ ] Check the tool uses it: `uv run sentext info` should show the encoder, and `uv run sentext profile src/sentext/assets/sample.csv -o out/` should say `models: encoder (...)`
-- [ ] Commit the model and the numbers: `git add benchmarks src/sentext/assets/models && git commit -m "Add training results and the exported encoder" && git push`
+- [ ] Refresh the README table: `uv run python -m benchmarks.table --write`
+- [ ] Commit the model and the numbers: `git add benchmarks README.md src/sentext/assets/models && git commit -m "Add training results and the exported encoder" && git push`
 
 ## 9. Friday 4 December
 
 - [ ] Make a free Render account (render.com) and connect it to the SenText repository, for the live demo
 - [ ] Optional: make a PyPI account (pypi.org) to publish the package
-- [ ] Turn on GitHub Pages for the repository (Settings, Pages, source: GitHub Actions), for the sample report
 
 ## 10. Study, in the gaps
 
@@ -118,10 +120,16 @@ In `sentext/docs/learn/` of this repository. Each chapter ends with a
 quiz.
 
 - [ ] 01 The big picture
+- [ ] 02 Text as data and the baseline models
+- [ ] 03 The profiler
+- [ ] 09 Benchmarks and calibration (needs only 02; short, and explains the two tables in the README)
+- [ ] 11 The web demo (needs only 03)
 - [ ] 04 Neural network foundations
 - [ ] 05 The tokenizer
 - [ ] 06 The transformer encoder
 - [ ] 07 Pretraining
+- [ ] 08 Joint training and the hybrid (read before Wednesday's runs)
+- [ ] 10 Export and the runtime (read before Thursday's export)
 - [ ] 12 Tech stack and working rules
 - [ ] 13 Bugs and known gaps
 - [ ] 14 Concept index (the learning path and glossary)
