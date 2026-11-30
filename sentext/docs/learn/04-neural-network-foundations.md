@@ -11,11 +11,13 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the running example and what is built so far).
 
-Checked against commit `0c7b942` of the code repository on 2026-11-29. Paths are relative to the root of that repository.
+Checked against commit `b35f6d1` of the code repository on 2026-11-29. Paths are relative to the root of that repository.
 
 This chapter is the groundwork for chapters 05 to 07. It does not explain how the vocabulary is learned ([05-the-tokenizer.md](05-the-tokenizer.md)), how attention works ([06-the-transformer-encoder.md](06-the-transformer-encoder.md)) or how tokens are chosen for hiding ([07-pretraining.md](07-pretraining.md)).
 
-Every number in an example below that is not quoted from a project file was produced by running a few lines in the project's environment at this commit (Python 3.13, torch 2.15.0, numpy 2.5.5, on a CPU).
+Every number in an example below that is not quoted from a project file was produced by running a few lines in the project's environment (Python 3.13, torch 2.15.0, numpy 2.5.5, on a CPU). The examples were run at commit `0c7b942`. The five commits from there to `b35f6d1` were read for this version, and every line they change that this chapter quotes or describes has been brought up to date.
+
+Since `0c7b942` the trainer has a second pretraining method, replaced token detection, next to the masked language model. This chapter keeps the masked language model as its example, because every idea here (loss, gradients, AdamW, the schedule, dropout, masks, half precision, clipping, seeds) is the same for both. The second method is taught in [07-pretraining.md](07-pretraining.md), sections 11 to 15.
 
 ---
 
@@ -72,7 +74,7 @@ class TrainConfig:
     ...
 ```
 
-Keep these eight values in mind. Each section below explains one or two of them. (The four fields cut from the end of the excerpt set how often the run logs, evaluates and saves.)
+Keep these eight values in mind. Each section below explains one or two of them. Seven more fields are cut from the end of the excerpt: `objective` chooses the pretraining method, `discriminator_weight` belongs to the second method, `tokenizer_sha256` records which tokenizer the corpus was encoded with, and the last four set how often the run logs, evaluates and saves. Chapter 07 ([07-pretraining.md](07-pretraining.md)) explains them. The command line sets the step count (`--steps`), the method (`--objective`) and how often a checkpoint is written (`--checkpoint-every`), and the program fills in `tokenizer_sha256` itself. The other values are the defaults shown here.
 
 ## 2. Tensors and shapes (CON-010)
 
@@ -144,13 +146,16 @@ A third trick appears in the pretraining model: choosing positions with a tensor
 ```python
         hidden = self.encoder(corrupted, mask)
         # Pick out the hidden positions before the vocabulary sized layer.
-        # Scoring all 16,000 tokens at every position would cost far more
-        # than the encoder itself, for outputs nobody looks at.
+        # Scoring all 16,000 tokens at every position would add about two
+        # thirds to the time of a step (0.99 s against 0.59 s on a 4 core
+        # CPU at batch size 32), for outputs nobody looks at.
         logits = self.head(hidden[chosen]).float()
         targets = original[chosen]
 ```
 
 `hidden` has shape `(B, T, H)`. `chosen` has shape `(B, T)` and is True at the positions the model must predict. `hidden[chosen]` keeps only those positions and flattens them into shape `(N, H)`, where N is how many positions were chosen in the whole batch. The batch and token axes are gone. What is left is a plain list of N vectors.
+
+The comment gives the reason for selecting first, with a measurement: on a 4 core CPU at batch size 32, a step took 0.99 seconds when all positions were scored and 0.59 seconds as written. Those two numbers are the comment's, added in commit 36356f7. Chapter 07 (section 7) has its own timing of the same thing, with the same ratio. No GPU timing exists.
 
 A sense of scale: a full pretraining batch is 128 texts of 128 tokens, so the encoder's output for one step is 128 × 128 × 256 = 4,194,304 numbers.
 
@@ -269,7 +274,7 @@ The number 9.68 is a free alarm with three settings:
 - **Stuck near 9.68.** Nothing is being learned. See section 3.4.
 - **Falling below 9.68.** The model is learning something. The cheapest thing to learn is which tokens are common, and that alone lowers the loss. Using the neighbouring words is the real goal. `test_training_learns_the_pattern` in `tests/test_pretrain.py` is built around that difference: its comment notes that always answering with the commonest token scores about 8% on its toy data, and it demands more than 25%.
 
-The same rule gives the guessing loss for any classifier: ln(2) = 0.693 for two classes, ln(3) = 1.099 for three.
+The same rule gives the guessing loss for any classifier: ln(2) = 0.693 for two classes, ln(3) = 1.099 for three. The two class case appears in this project's second pretraining method, where one network answers "original or replaced?" for every token (chapter 07, section 13).
 
 ### 4.3 How this project does it
 
@@ -306,7 +311,7 @@ The loss can also stop being a number at all (`nan` or `inf`), usually after one
                     raise RuntimeError(f"loss is {metrics['loss']} at step {self.step}")
 ```
 
-Stopping at once matters because checkpoints are overwritten every 500 steps. A run that kept going would replace the last good checkpoint with broken weights.
+Stopping at once matters because checkpoints are overwritten every 500 steps by default. A run that kept going would replace the last good checkpoint with broken weights.
 
 ## 5. AdamW and weight decay (CON-013)
 
@@ -356,7 +361,7 @@ The sorting rule is one expression: `parameter.ndim >= 2`. `ndim` is the number 
 | Two axes or more | Every weight matrix of every linear layer, and the two embedding tables (token vectors, position vectors) | 0.01 |
 | One axis | Every bias, the scale and shift of every normalisation layer, and the output bias over the vocabulary | 0 |
 
-Counted on the default pretraining model by listing its parameters: 28 tensors holding 5,275,648 numbers are decayed, and 49 tensors holding 30,720 numbers are not. Together that is 5,306,368, which is the encoder's 5,257,216 plus 49,152 for the prediction head.
+Counted on the default pretraining model (the masked language model) by listing its parameters: 28 tensors holding 5,275,648 numbers are decayed, and 49 tensors holding 30,720 numbers are not. Together that is 5,306,368, which is the encoder's 5,257,216 plus 49,152 for the prediction head.
 
 Why the exemptions make sense:
 
@@ -454,20 +459,26 @@ Because the schedule depends on the total number of steps, the total cannot chan
 `training/pretrain.py`, method `load` of class `Trainer`:
 
 ```python
-        if state["train_config"]["steps"] != self.config.steps:
+        saved, wanted = state["train_config"], asdict(self.config)
+        if saved["steps"] != wanted["steps"]:
             raise ValueError(
-                f"checkpoint was planned for {state['train_config']['steps']} steps, "
-                f"not {self.config.steps}; the learning rate schedule depends on it"
+                f"checkpoint was planned for {saved['steps']} steps, "
+                f"not {wanted['steps']}; the learning rate schedule depends on it"
             )
 ```
+
+`saved` is the settings stored inside the checkpoint. `wanted` is the settings of the run that is trying to continue from it. If the two step counts differ, the run stops with a message that says why.
+
+The step count has its own message, but it is no longer the only setting compared. Right after these lines `load` refuses every other changed setting that affects training, and names it. The warmup length is one of them, and it shapes this schedule just as the total does. Only the four settings for how often the run logs, evaluates and saves may change between sessions. Chapter 07 (section 8) walks through that check.
 
 ### 6.4 What goes wrong without it
 
 - **No warmup:** the first steps are taken at the full rate on random weights. The failure to picture is a loss that jumps up, or turns into `nan`, within the first few hundred steps. This has not been tried on this model, so no measurement is claimed.
 - **No decay:** the loss keeps bouncing at the end instead of settling.
 - **Changing the step count on resume:** the learning rate would jump to wherever the new line puts it. The check above refuses, and `test_checkpoint_refuses_a_different_schedule` in `tests/test_pretrain.py` proves the refusal. The shape of the schedule has its own test, `test_learning_rate_warms_up_then_decays_to_zero`.
+- **Changing the warmup on resume:** the same kind of jump. `test_checkpoint_refuses_settings_that_change_training` in the same file resumes with a warmup of 7 steps where the checkpoint was made with the default and expects an error that names `warmup_steps`.
 
-One side effect to know: the `benchmark` command builds its trainer with `TrainConfig(steps=10**9)`, so its few hundred timing steps all sit at the very start of warmup. That is fine for timing. Its loss values mean nothing.
+One side effect to know: the `benchmark` command builds its trainer with `TrainConfig(steps=10**9, objective=objective)`, so its few hundred timing steps all sit at the very start of warmup. That is fine for timing. Its loss values mean nothing.
 
 ## 7. Dropout, train mode and eval mode (CON-015)
 
@@ -526,7 +537,7 @@ The probe puts both encoders in eval mode as soon as they exist.
     return encoder.to(device).eval(), int(state["step"])
 ```
 
-Dropout is also the only consumer of PyTorch's global random number generator during a training step, which is why that generator's state is saved in checkpoints (section 11).
+Dropout draws from PyTorch's global random number generator during a training step, which is why that generator's state is saved in checkpoints (section 11). For the masked language model it is the only thing that does. The second pretraining method draws from the same generator once more per step, when it picks its replacement tokens (chapter 07, section 12).
 
 ### 7.4 What goes wrong without it
 
@@ -691,6 +702,8 @@ Two more lines in the project exist because of half precision.
 
 The loss is always computed in 32 bits. In section 4.3 the logits are followed by `.float()`, which converts them to `float32` before `F.cross_entropy`. A softmax over 16,000 scores followed by a logarithm is exactly the kind of sum where 3 digits of precision are not enough.
 
+The second pretraining method has the same guard in three more places in `training/pretrain.py`: on the two sets of scores its losses are computed from, and at the top of `sample_tokens`, the function that draws its replacement tokens. Chapter 07 (section 12) shows what goes wrong there in 16 bits.
+
 The hand written attention avoids a hard coded "very negative number".
 
 `training/encoder.py`, function `attention`:
@@ -776,7 +789,7 @@ Three uses, in order of how soon the project needs them.
 
 ### 11.3 How this project does it
 
-There are four sources of randomness in pretraining, and each is tied down in its own way.
+There are four sources of randomness in masked language model pretraining, and a fifth in the second method. Each is tied down in its own way.
 
 | Source | How it is fixed | Where |
 |---|---|---|
@@ -784,6 +797,7 @@ There are four sources of randomness in pretraining, and each is tied down in it
 | Which texts are in a batch | A fresh generator seeded with the seed, the split and the step number | `Corpus.batch` |
 | Which tokens are hidden | A fresh generator seeded from the same three numbers | `Trainer._prepare` |
 | Dropout | PyTorch's global generator, whose state is saved in every checkpoint | `Trainer.save`, `Trainer.load` |
+| Replacement tokens (replaced token detection only) | The same global generator, so the same saved state covers it | `sample_tokens`, called from `ReplacedTokenDetector.losses` |
 
 The second and third rows share one design idea, and it is the main one in this section: **a batch is a pure function of the step number.** Nothing carries over from one step to the next.
 
@@ -809,7 +823,9 @@ The ordinary alternative is one generator created at the start and drawn from at
 
 The same design gives a fixed exam. `evaluate` always asks for validation batches 0 to 19 (`eval_batches: int = 20` in `TrainConfig`), so every evaluation sees the same texts with the same tokens hidden, and two validation numbers from different points in a run can be compared directly.
 
-Dropout is the exception, because it draws from PyTorch's global generator and has no step number to seed from. Its state is put in the checkpoint.
+For the second pretraining method the exam is fixed in the same two ways, with one difference: the replacement tokens it writes into the hidden positions are drawn afresh at each evaluation, from the global generator. That adds a little noise to its validation numbers, and it means an evaluation uses up random numbers that the training steps after it would otherwise have drawn. Chapter 07 (section 8) measures the consequence.
+
+Dropout is the exception, because it draws from PyTorch's global generator and has no step number to seed from. Its state is put in the checkpoint. The replacement tokens of the second method are drawn from that generator too (`sample_tokens` calls `torch.rand_like` with no generator of its own), so they depend on the same saved state.
 
 `training/pretrain.py`, method `save` of class `Trainer`:
 
@@ -834,7 +850,9 @@ The proof that all of it adds up is a test that trains twice.
         assert torch.equal(a, b), name
 ```
 
-One trainer runs 30 steps without stopping. Another runs 13 steps, is thrown away, and a third is created from the checkpoint on disk and runs the remaining 17. `torch.equal` demands that every weight tensor is identical in every bit, not merely close. `test_batches_depend_only_on_the_step` covers the batch half alone.
+One trainer runs 30 steps without stopping. Another runs 13 steps, is thrown away, and a third is created from the checkpoint on disk and runs the remaining 17. `torch.equal` demands that every weight tensor is identical in every bit, not merely close. `test_batches_depend_only_on_the_step` covers the batch half alone. `tests/test_rtd.py` has a test of the same name that does the same for the second method, where the comparison also depends on the replacement tokens being drawn identically.
+
+A checkpoint also records the seed, with the rest of the settings. A run that is resumed with a different seed would draw different batches from the first step on, so `load` refuses it (chapter 07, section 8).
 
 Seeds are also fixed outside pretraining: the probe calls `torch.manual_seed(0)` before it builds its untrained comparison encoder, `linear_probe_accuracy` takes `seed: int = 0`, and `amazon_sample` in `training/data.py` draws its sample of reviews with `seed: int = 0`.
 
@@ -846,7 +864,7 @@ Seeds are also fixed outside pretraining: the probe calls `torch.manual_seed(0)`
 
 The limits of the guarantee, so it is not overstated:
 
-- The test runs on a CPU. Whether a resumed run is bit for bit identical on an NVIDIA or Apple GPU has not been verified (GAP-002 in chapter 13).
+- Both tests run on a CPU. Whether a resumed run is bit for bit identical on an NVIDIA or Apple GPU has not been verified (GAP-002 in chapter 13).
 - The same seed on different hardware, or with a different PyTorch version, is not expected to give identical weights, because the arithmetic is carried out in a different order. Nothing in the repository claims that it does.
 - A fixed seed makes one run repeatable. It does not make its score representative. That is what the plan's three seeds are for.
 
@@ -856,7 +874,7 @@ The settings the plan gives for pretraining match the code: AdamW, a peak learni
 
 > **Docs and code differ.** `PLAN.md` (section 3) says the training code must run on torch 2.14 and 2.15. `pyproject.toml` allows `torch>=2.14`, but `uv.lock` pins 2.15.0 and that is the only version the tests run against. Nothing in the repository has been run on 2.14.
 
-> **Docs and code differ.** `PLAN.md` (gate G0) asks that a kill and resume "reproduces the loss curve". The code proves something stricter: `test_resumed_run_matches_an_uninterrupted_one` requires the final weights to be identical in every bit. That proof is on a CPU with a small model.
+> **Docs and code differ.** `PLAN.md` (gate G0) asks that a kill and resume "reproduces the loss curve". The code proves something stricter: `test_resumed_run_matches_an_uninterrupted_one` requires the final weights to be identical in every bit, for each of the two pretraining methods. That proof is on a CPU with a small model.
 
 Observations, where nothing disagrees but the reader should know:
 
@@ -898,9 +916,9 @@ The full list of concepts across all chapters is in [14-concept-index.md](14-con
 
 1. 9.68 is ln(16,000), the loss of guessing evenly over the vocabulary (section 4.1). A loss still at 9.65 after 3,000 steps means nothing is being learned. Run `test_model_can_memorise_one_batch` and `test_gradients_reach_every_parameter` first: if the model cannot memorise one batch, something between the loss and the weights is broken (section 3.4).
 2. The parameters with one axis: every bias, every normalisation scale and shift, and the vocabulary bias in the head, 49 tensors and 30,720 numbers on the default model (section 5.3). A normalisation scale starts at 1 and multiplies its input, so pulling it towards zero steadily turns the layer's output down. The comment in `make_optimizer` in `training/pretrain.py` says decay makes no sense for biases or normalisation scales.
-3. It refuses to start: `Trainer.load` raises `ValueError` with "checkpoint was planned for 100000 steps, not 60000; the learning rate schedule depends on it" (section 6.3). The learning rate at each step is computed from the total, so changing the total would make the rate jump. `test_checkpoint_refuses_a_different_schedule` proves it.
+3. It refuses to start: `Trainer.load` raises `ValueError` with "checkpoint was planned for 100000 steps, not 60000; the learning rate schedule depends on it" (section 6.3). The learning rate at each step is computed from the total, so changing the total would make the rate jump. `test_checkpoint_refuses_a_different_schedule` proves it. The same method refuses a changed warmup, batch size or seed as well, each by name.
 4. On CUDA the gradients would still be multiplied by the scaler's factor (65,536 at the start) when `clip_grad_norm_` measures them, so their length would nearly always exceed 1.0 and clipping would fire at every step (section 10.3). On a Mac nothing changes: the scaler is created with `enabled=False` there and `unscale_` already does nothing (section 9.3).
 5. The encoder is in train mode, so dropout zeroes a different tenth of the values on each pass. `load_encoder` in `training/probe.py` returns `encoder.to(device).eval()`, which switches dropout off (section 7.3).
-6. Because `Corpus.batch` and `Trainer._prepare` build a fresh generator from the seed, the split and the step number, so a batch and its hidden tokens depend on nothing that came before (section 11.3). Dropout is the exception: it draws from PyTorch's global generator, so that generator's state is saved in the checkpoint as `torch_rng` and restored on load.
+6. Because `Corpus.batch` and `Trainer._prepare` build a fresh generator from the seed, the split and the step number, so a batch and its hidden tokens depend on nothing that came before (section 11.3). Dropout is the exception: it draws from PyTorch's global generator, so that generator's state is saved in the checkpoint as `torch_rng` and restored on load. In the second pretraining method the replacement tokens are drawn from the same generator and are covered by the same saved state.
 
 </details>

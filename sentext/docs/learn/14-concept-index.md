@@ -85,7 +85,7 @@ Needs first: Levels 2 and 3. From level 2 mainly tensors and shapes (CON-010), d
 
 Chapter: [07. Pretraining](07-pretraining.md).
 
-Needs first: Levels 2, 3 and 4. All of level 2 is used here: this is where the loss, the optimizer, the schedule and the seeds come together.
+Needs first: Levels 2, 3 and 4. All of level 2 is used here: this is where the loss, the optimizer, the schedule and the seeds come together. CON-040 to CON-049 are the masked language model and everything around a long run. CON-060 to CON-064 are the second method, replaced token detection, and need the first ten.
 
 | ID | Concept | Where |
 |---|---|---|
@@ -99,6 +99,11 @@ Needs first: Levels 2, 3 and 4. All of level 2 is used here: this is where the l
 | CON-047 | Checkpoints and exact resume | [07, section 8](07-pretraining.md#8-checkpoints-and-exact-resume-con-047) |
 | CON-048 | Measuring speed and sizing the schedule | [07, section 9](07-pretraining.md#9-measuring-speed-and-sizing-the-schedule-con-048) |
 | CON-049 | The linear probe and the untrained baseline | [07, section 10](07-pretraining.md#10-the-linear-probe-and-the-untrained-baseline-con-049) |
+| CON-060 | Replaced token detection: a generator and a discriminator | [07, section 11](07-pretraining.md#11-replaced-token-detection-a-generator-and-a-discriminator-con-060) |
+| CON-061 | Sampling the generator's guesses | [07, section 12](07-pretraining.md#12-sampling-the-generators-guesses-con-061) |
+| CON-062 | What counts as replaced, and keeping the two losses apart | [07, section 13](07-pretraining.md#13-what-counts-as-replaced-and-keeping-the-two-losses-apart-con-062) |
+| CON-063 | Measuring a detector: precision, recall and F1 | [07, section 14](07-pretraining.md#14-measuring-a-detector-precision-recall-and-f1-con-063) |
+| CON-064 | Why the detector tests use grouped tokens | [07, section 15](07-pretraining.md#15-why-the-detector-tests-use-grouped-tokens-con-064) |
 
 ### Alongside: the tools the project is built with
 
@@ -176,6 +181,11 @@ These levels have no chapter yet, because their code does not exist yet. The num
 | CON-052 | The src layout and dependency groups | [12, section 3](12-tech-stack-and-working-rules.md#3-the-src-layout-and-dependency-groups-con-052) |
 | CON-053 | Continuous integration | [12, section 4](12-tech-stack-and-working-rules.md#4-continuous-integration-con-053) |
 | CON-054 | ruff, mypy in strict mode and pytest | [12, section 5](12-tech-stack-and-working-rules.md#5-ruff-mypy-in-strict-mode-and-pytest-con-054) |
+| CON-060 | Replaced token detection: a generator and a discriminator | [07, section 11](07-pretraining.md#11-replaced-token-detection-a-generator-and-a-discriminator-con-060) |
+| CON-061 | Sampling the generator's guesses | [07, section 12](07-pretraining.md#12-sampling-the-generators-guesses-con-061) |
+| CON-062 | What counts as replaced, and keeping the two losses apart | [07, section 13](07-pretraining.md#13-what-counts-as-replaced-and-keeping-the-two-losses-apart-con-062) |
+| CON-063 | Measuring a detector: precision, recall and F1 | [07, section 14](07-pretraining.md#14-measuring-a-detector-precision-recall-and-f1-con-063) |
+| CON-064 | Why the detector tests use grouped tokens | [07, section 15](07-pretraining.md#15-why-the-detector-tests-use-grouped-tokens-con-064) |
 
 ## 4. Glossary
 
@@ -204,7 +214,7 @@ These levels have no chapter yet, because their code does not exist yet. The num
 
 ## Concepts covered
 
-This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049 and CON-050 to CON-054, which are taught where the tables above say.
+This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054 and CON-060 to CON-064, which are taught where the tables above say.
 
 ## Check your understanding
 

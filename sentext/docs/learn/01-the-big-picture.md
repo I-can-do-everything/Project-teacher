@@ -9,7 +9,7 @@ What you will learn:
 - The 5 day schedule and how far the code has come
 - What every tracked file in the repository is for
 
-Checked against commit `0c7b942` of the code repository on 2026-11-29. Paths are relative to the root of that repository. The build plan is `PLAN.md`, one folder above this teaching folder.
+Checked against commit `b35f6d1` of the code repository on 2026-11-29. Paths are relative to the root of that repository. The build plan is `PLAN.md`, one folder above this teaching folder.
 
 ---
 
@@ -17,7 +17,7 @@ Checked against commit `0c7b942` of the code repository on 2026-11-29. Paths are
 
 Read this first, because the rest of the chapter mixes two things: what is built and what is planned.
 
-The package is called `sentext`. Its goal is a tool that reads a file of texts (reviews, survey answers, support tickets) and writes a report about them. At commit `0c7b942` the tool itself does not exist yet. What exists is the first half of the machinery that will train its neural model.
+The package is called `sentext`. Its goal is a tool that reads a file of texts (reviews, survey answers, support tickets) and writes a report about them. At commit `b35f6d1` the tool itself does not exist yet. What exists is the first half of the machinery that will train its neural model.
 
 | Part | Status | Where |
 |---|---|---|
@@ -25,20 +25,23 @@ The package is called `sentext`. Its goal is a tool that reads a file of texts (
 | Transformer encoder: token ids to vectors | Built, not trained yet | `training/encoder.py` |
 | Corpus builder: the text the encoder learns from | Built | `training/data.py` |
 | Masked language model pretraining | Built, long run not started | `training/pretrain.py` |
-| Linear probe: a check that pretraining taught something | Built | `training/probe.py` |
+| Replaced token detection (second pretraining method) | Built and tested on a CPU. Not yet run on a GPU, long run not started | `training/pretrain.py`, `tests/test_rtd.py` |
+| Linear probe: a check that pretraining taught something | Built. Works on checkpoints of either method | `training/probe.py` |
+| Colab notebook for the second method's long run | Written. Not yet run on Colab | `notebooks/pretrain_colab.ipynb` |
 | Training instructions | Written | `RUNBOOK.md` |
 | Lock file, lint, types, tests, CI | Built | `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml` |
 | Readers, writers, pipeline, command line | Planned, not built | |
 | TF-IDF baseline models | Planned, not built | |
 | Quality checks, keywords, themes, trends, HTML report | Planned, not built | |
 | Web demo | Planned, not built | |
-| Replaced token detection (second pretraining method) | Planned, not built | |
 | Joint training, tone scores, calibration | Planned, not built | |
 | Export to ONNX, quantisation, benchmarks | Planned, not built | |
 
 No trained encoder weights are in the repository. The folder `runs/`, where checkpoints go, is ignored by git (see `.gitignore`).
 
-The history is 13 commits: two from an old prototype (December 2025), then 11 commits of the rebuild, all dated the evening of 29 November 2026 (from `git log`). The first rebuild commit, `879987e`, deletes the prototype.
+The history is 18 commits: two from an old prototype (December 2025), then 16 commits of the rebuild. Of those, 11 are dated the evening of 29 November 2026 and 5 are dated the first half hour of 30 November (from `git log`, which shows them in the time zone five hours ahead of UTC). The first rebuild commit, `879987e`, deletes the prototype.
+
+The five newest commits are what changed since the first version of this folder: a test that could not fail was replaced (`866970a`), two comments were corrected to what was measured (`36356f7`), checkpoints and the encoded corpus were tied to their tokenizer and settings (`b18bb3a`), replaced token detection was added (`d331a8f`), and the Colab notebook was added (`b35f6d1`). Chapter 07 ([07-pretraining.md](07-pretraining.md)) teaches all five.
 
 Chapter 13 ([13-bugs-and-known-gaps.md](13-bugs-and-known-gaps.md)) lists the same gaps with ids.
 
@@ -183,7 +186,7 @@ Those eight numbers fix the size of the encoder. Chapter 06 ([06-the-transformer
 The steps a from scratch model goes through, with their status:
 
 1. Learn a vocabulary from the corpus. Built and done: chapter 05 ([05-the-tokenizer.md](05-the-tokenizer.md)).
-2. Pretrain the encoder on unlabelled text, so it learns the language. Code built, long run not started.
+2. Pretrain the encoder on unlabelled text, so it learns the language. Code built for two methods, a masked language model and replaced token detection. Neither long run has started.
 3. Train output heads for sentiment, emotion and the rest on labelled data. Planned.
 4. Measure against the baseline, export, ship. Planned.
 
@@ -255,18 +258,32 @@ It is a short product review. A person would call it positive, a little excited 
 
 Here is how far the code carries it today.
 
-```mermaid
-flowchart TD
-    A["Text: The battery lasts all day and the screen is lovely!!"] --> B["Step 1. Normalise and split into 12 words"]
-    B --> C["Step 2. Look up token ids: 14 integers"]
-    C --> D["Step 3. Embeddings: 14 vectors of 128 numbers"]
-    D --> E["Step 4. Encoder: 14 vectors of 256 numbers"]
-    E --> F["Step 5. Average: 1 vector of 256 numbers"]
-    F -.-> G["Planned: heads for sentiment, emotion, tone"]
-    G -.-> H["Planned: one row of the enriched CSV, counted in the report"]
+```text
+Text: The battery lasts all day and the screen is lovely!!
+   |
+   v
+Step 1. Normalise and split into 12 words
+   |
+   v
+Step 2. Look up token ids: 14 integers
+   |
+   v
+Step 3. Embeddings: 14 vectors of 128 numbers
+   |
+   v
+Step 4. Encoder: 14 vectors of 256 numbers
+   |
+   v
+Step 5. Average: 1 vector of 256 numbers
+   :
+   v
+Planned: heads for sentiment, emotion, tone
+   :
+   v
+Planned: one row of the enriched CSV, counted in the report
 ```
 
-Solid arrows are code that exists. Dotted arrows are planned.
+Solid arrows (`|`) are code that exists. Dotted arrows (`:`) are planned.
 
 ### 5.1 Steps 1 and 2: words, then token ids (built)
 
@@ -343,7 +360,7 @@ torch.Size([1, 14, 256]) torch.Size([1, 256])
 
 Read the shapes as: 1 text, 14 tokens, 128 numbers per token after the embedding step; then 256 numbers per token after the encoder; then one vector of 256 numbers for the whole sentence after averaging. Chapter 04 explains shapes, and chapter 06 ([06-the-transformer-encoder.md](06-the-transformer-encoder.md)) explains what happens between them.
 
-**The honest part.** `Encoder(EncoderConfig())` creates the network with random weights. The shapes above are right, and the numbers inside them mean nothing yet. They get meaning from pretraining, where the model sees sentences like this one with some tokens hidden (for instance "the [MASK] lasts all day") and learns to fill them in. That code exists (`training/pretrain.py`, chapter 07). The long run that uses it has not been started, and no trained checkpoint is in the repository.
+**The honest part.** `Encoder(EncoderConfig())` creates the network with random weights. The shapes above are right, and the numbers inside them mean nothing yet. They get meaning from pretraining, where the model sees sentences like this one with some tokens hidden (for instance "the [MASK] lasts all day") and learns to fill them in. That code exists (`training/pretrain.py`, chapter 07), and so does a second method in the same file, in which a small helper network fills the gaps with plausible words and the encoder learns to say which words were swapped. Neither long run has been started, and no trained checkpoint is in the repository.
 
 ### 5.3 After that (planned, not built)
 
@@ -369,14 +386,14 @@ All of this is the plan (`PLAN.md`, section 2). Day 1 is Monday 30 November 2026
 | 4 Thu | The real probes, calibration and export. Weights frozen at noon. Encoder wired in. Benchmarks. Dockerfile | Encoder path runs end to end. Benchmark table exists |
 | 5 Fri | README with the benchmark table. Sample report published. Demo deployed. Release 0.1.0. Teaching folder completed | Version 0.1.0 released |
 
-**Where the code is against that table.** Everything in the first sentence of day 1 is in the repository at `0c7b942`. Nothing after it is: no readers, writers, pipeline, command line or TF-IDF code.
+**Where the code is against that table.** Everything in the first sentence of day 1 is in the repository at `b35f6d1`. So is the first item of day 2, ahead of the plan: replaced token detection and the Colab notebook. Nothing else is: no readers, writers, pipeline, command line, TF-IDF code or baseline models. And "built" is not "run". Run A is not training on the Mac and run B is not training on Colab. Every number so far comes from a cloud machine with 4 CPU cores and no GPU.
 
 The long training runs are planned for machines with a GPU, each started from one command in `RUNBOOK.md`:
 
 | Run | What | Where | Planned time |
 |---|---|---|---|
-| A | Masked language model pretraining | MacBook | About 18 hours over two nights |
-| B | Replaced token detection pretraining (not built) | Colab T4 GPU | About 3.5 hours, with an optional second session |
+| A | Masked language model pretraining (built, not yet run on a GPU) | MacBook | About 18 hours over two nights |
+| B | Replaced token detection pretraining (built, not yet run on a GPU) | Colab T4 GPU | About 3.5 hours, with an optional second session |
 | Joint | Sentiment, emotion and sentence vectors on one encoder (not built) | MacBook | About 1.25 hours for each checkpoint |
 | Seeds | Three seeds of the winner and one run without pretraining (not built) | MacBook | About 5 hours |
 
@@ -386,7 +403,7 @@ If time runs out, the plan cuts in a fixed order (trends first, then near duplic
 
 ## 7. A map of the repository
 
-Every tracked file at `0c7b942`, from `git ls-files`. There are 25.
+Every tracked file at `b35f6d1`, from `git ls-files`. There are 27.
 
 | File | What it is |
 |---|---|
@@ -396,27 +413,29 @@ Every tracked file at `0c7b942`, from `git ls-files`. There are 25.
 | `DATA.md` | Every dataset, what it is used for, the licence its source states, and how test text is kept out of training |
 | `LICENSE` | The MIT licence |
 | `README.md` | What the tool is for, its status, and the three development commands |
-| `RUNBOOK.md` | Step by step commands for building the corpus, measuring speed, pretraining and probing |
+| `RUNBOOK.md` | Step by step commands for building the corpus, measuring speed, pretraining by both methods (the second one on Colab) and probing |
+| `notebooks/pretrain_colab.ipynb` | A notebook that runs replaced token detection pretraining on a free Colab GPU and keeps the checkpoints and the encoded corpus on Google Drive. Not yet run on Colab. Chapter 07 |
 | `pyproject.toml` | The package's name, version, dependencies and dependency groups, plus the settings for ruff, mypy and pytest. Chapter 12 |
 | `src/sentext/__init__.py` | The package's docstring and `__version__ = "0.1.0.dev0"` |
 | `src/sentext/assets/models/tokenizer.json` | The trained tokenizer: 16,000 tokens and 15,642 merges (counted by loading it), as one JSON document |
 | `src/sentext/bpe.py` | Turns text into token ids with the trained merges. The only real module in the package so far. Chapter 05 |
 | `src/sentext/py.typed` | An empty marker file that tells type checkers the package ships type hints |
 | `tests/test_bpe.py` | 26 tests of text splitting, the tokenizer, and the fast trainer against the slow one |
-| `tests/test_data.py` | 4 tests of the corpus builder: joining review text, the leak filter, the encoded file |
-| `tests/test_encoder.py` | 10 tests of the encoder: shapes, parameter count, padding, attention, gradients |
+| `tests/test_data.py` | 4 tests of the corpus builder: joining review text, the leak filter, the encoded file and its note of which tokenizer made it |
+| `tests/test_encoder.py` | 11 tests of the encoder: shapes, parameter count, padding, attention, gradients |
 | `tests/test_package.py` | 1 test that the package imports and has a version |
-| `tests/test_pretrain.py` | 11 tests of pretraining: batches, masking, the learning rate, memorising, resuming |
+| `tests/test_pretrain.py` | 13 tests of pretraining: batches, masking, the learning rate, memorising, resuming, and what a resume refuses |
 | `tests/test_probe.py` | 5 tests of the probe and the sentiment grouping |
+| `tests/test_rtd.py` | 15 tests of replaced token detection: the generator's size and the shared table, sampling, what counts as replaced, where gradients go, the F1 score, learning, resuming |
 | `training/__init__.py` | Empty. Makes `training` importable, so `python -m training.pretrain` works |
 | `training/bpe_train.py` | Learns the tokenizer's merges from a corpus: a fast trainer and a slow reference one. Chapter 05 |
-| `training/data.py` | Pinned datasets, the pretraining corpus, the filter that keeps test text out, and encoding the corpus to token ids on disk |
+| `training/data.py` | Pinned datasets, the pretraining corpus, the filter that keeps test text out, and encoding the corpus to token ids on disk with a note of which tokenizer made them |
 | `training/encoder.py` | The transformer encoder, the averaging function `mean_pool`, and the head used in pretraining. Chapter 06 |
-| `training/pretrain.py` | Masked language model pretraining: batches, masking, the training loop, checkpoints, a speed benchmark. Chapters 04 and 07 |
+| `training/pretrain.py` | Pretraining by two methods, a masked language model and replaced token detection: batches, masking, both models, the training loop, checkpoints, a speed benchmark. Chapters 04 and 07 |
 | `training/probe.py` | The check that a pretrained encoder beats an untrained one on two small tasks. Chapter 07 |
 | `uv.lock` | The exact version and file hashes of every package the project installs. Chapter 12 |
 
-The test counts are from `pytest --collect-only` at this commit, with the train group installed: 57 in total.
+The test counts are from `pytest --collect-only` at this commit, with the train group installed: 75 in total.
 
 Two things about the layout matter for every later chapter:
 
@@ -457,6 +476,8 @@ src/sentext/
 
 > **Docs and code differ.** `PLAN.md` (section 2.2) has the tokenizer made on day 1. It is already in the repository, added by commit `c594e9e` on 29 November.
 
+> **Docs and code differ.** `PLAN.md` (section 2) puts replaced token detection and the Colab notebook on the morning of day 2. Both are in the repository by commit `b35f6d1`, dated the first half hour of day 1. The plan's "Run B is training on Colab" is a different matter: the notebook has not been run.
+
 > **Docs and code differ.** `PLAN.md` (section 9) places this teaching folder at `textsense/docs/learn/`. It is at `sentext/docs/learn/`.
 
 One figure could not be reconciled and is left as not verified: the plan expects the exported model to be about 10.5 MB when it is not quantised to 8 bit integers. 5,257,216 parameters stored as 32 bit floats take about 21 MB (4 bytes each). The plan does not say what format gives 10.5 MB. The export code does not exist yet, so there is nothing to measure.
@@ -475,7 +496,7 @@ The full list of concepts across all chapters is in [14-concept-index.md](14-con
 
 ## Check your understanding
 
-1. Someone installs `sentext` from commit `0c7b942` and wants a report on their CSV of reviews. What happens, and which line of which file tells you so?
+1. Someone installs `sentext` from commit `b35f6d1` and wants a report on their CSV of reviews. What happens, and which line of which file tells you so?
 2. The plan estimates the encoder alone at 0.52 to 0.60 on GoEmotions emotion and reports the TF-IDF baseline at 0.57. Under the project's rule, what ships for emotion if the encoder measures 0.58 with an interval that includes the baseline's score?
 3. The running example has 12 words and becomes 14 token ids. Where do the two extra ids come from, and why does "the" get the same id twice?
 4. `Encoder(EncoderConfig())` turns the running example into a tensor of shape (1, 14, 256). Why is that tensor useless for deciding whether the review is positive, and what has to happen first?

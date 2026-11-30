@@ -117,7 +117,7 @@ Three details that are easy to miss:
 - **There is no row 128.** A text of 129 tokens fails. Measured: calling the default encoder with 129 tokens raises `IndexError: index out of range in self`. The callers prevent it. `training/probe.py` calls `tokenizer.encode(text, max_length=encoder.config.max_length)`, which cuts the text, and `training/pretrain.py` cuts windows of exactly `max_length`. The consequence is a real limit: the encoder reads at most 128 tokens of a text, including `[CLS]` and `[SEP]`.
 - **Padding has an ordinary row.** The table is built without PyTorch's `padding_idx` option, so `[PAD]` (id 0) gets a vector like any other token. That is harmless because the mask keeps every real token from looking at it (section 6).
 
-The class is separate from `Encoder` for a reason given in its docstring: "the two networks in replaced token detection share one copy of it". That second pretraining method is planned and not built (GAP-003 in [chapter 13](13-bugs-and-known-gaps.md)). Today the sharing is used once, by the masked token head (section 11).
+The class is separate from `Encoder` for a reason given in its docstring: "the two networks in replaced token detection share one copy of it". That second pretraining method is built: the class `ReplacedTokenDetector` in `training/pretrain.py` makes one full size `Encoder` and hands its `Embeddings` object to a second, narrower `Encoder` and to that encoder's head. [Chapter 07](07-pretraining.md) teaches the method (CON-060). So the sharing is used in both pretraining models: by the masked token head (section 11), and by the second network of replaced token detection.
 
 The two `nn.init.normal_` lines are covered in section 12.
 
@@ -137,7 +137,17 @@ The reasoning: a row of the token table describes a token before it has seen its
 
 The whole model is about 5.26 million parameters, and the tool is meant to be installed and run locally with its weights inside the package. The token table is the largest single piece of the model. Halving its width is the cheapest size cut available.
 
-There is a second use. The planned replaced token detection run has two networks of different widths (256 and 64, plan section 5) that share one embedding table. That only works if the table has a width of its own and each network projects it to its own hidden size. `Encoder.__init__` already accepts a shared table through its `embeddings` argument. The second network itself is not built yet.
+There is a second use. Replaced token detection, the second pretraining method, has two networks of different widths (256 and 64, plan section 5) that share one embedding table. That only works if the table has a width of its own and each network projects it to its own hidden size. `Encoder.__init__` accepts a shared table through its `embeddings` argument, and the second network uses it.
+
+`training/pretrain.py`, class `ReplacedTokenDetector`:
+
+```python
+        self.encoder = Encoder(config)
+        small = generator_config(config)
+        self.generator = Encoder(small, embeddings=self.encoder.embeddings)
+```
+
+`generator_config` in the same file returns a copy of the configuration at a quarter of the width. Checked for this chapter by calling it on the default configuration: hidden size 64, feed forward size 256 and 1 attention head, with the embedding size still 128. So the second network's `project` layer turns 128 numbers into 64, where the encoder's turns 128 into 256. What the two networks do, and why the second one is small, is [chapter 07](07-pretraining.md) (CON-060).
 
 ### 3.3 How this project does it
 
@@ -896,7 +906,7 @@ As plain arithmetic, 5,257,216 numbers at 4 bytes each (32 bit floats) are 21.0 
 | Attention in 16 bit floats | Not run. It is only switched on for NVIDIA GPUs |
 | The encoder has been trained | Only a 120 step smoke run (`runs/smoke/`, not in git). The planned run is 100,000 steps, so that is about a thousandth of it. Nothing in this chapter is a statement about what a trained model has learned |
 | Export to ONNX | Not built. No tracked file in the repository mentions ONNX (checked with `git grep`). The hand written attention is described in a code comment as being for export, but nothing uses it for that yet |
-| Replaced token detection sharing the `Embeddings` module | Not built (GAP-003). The `embeddings` argument of `Encoder` is ready for it |
+| Replaced token detection sharing the `Embeddings` module | Built. `ReplacedTokenDetector` in `training/pretrain.py` passes `embeddings=self.encoder.embeddings` to a second `Encoder` a quarter of the width (hidden size 64, feed forward size 256, 1 head for the default configuration). `test_generator_is_a_quarter_of_the_width_and_shares_the_embeddings` in `tests/test_rtd.py` checks the sharing on a tiny model. Tested on a CPU only, and the long run has not started. The method is taught in [chapter 07](07-pretraining.md) (CON-060) |
 | The design choices beat their alternatives (narrow table, 4 heads, norm before, GELU, residuals) | Not measured. Only this one design has been built |
 
 How the encoder gets trained is [chapter 07](07-pretraining.md). The tools and rules around the code are in [chapter 12](12-tech-stack-and-working-rules.md).

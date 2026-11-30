@@ -11,7 +11,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (what is built and what is planned, and the map of the repository).
 
-Checked against commit `0c7b942` of the code repository on 2026-11-29. Paths are relative to the root of that repository. Every version number below was read from `uv.lock`, `pyproject.toml` or `.github/workflows/ci.yml` at that commit.
+Checked against commit `b35f6d1` of the code repository on 2026-11-29. Paths are relative to the root of that repository. Every version number below was read from `uv.lock`, `pyproject.toml` or `.github/workflows/ci.yml` at that commit. Of those three files, only `pyproject.toml` has changed since the first version of this chapter (commit `0c7b942`), by two lines in the ruff settings (section 5.3).
 
 ---
 
@@ -31,13 +31,13 @@ In this project the wish list is `pyproject.toml`, the record is `uv.lock`, and 
 
 uv is a command line tool that manages Python projects. It reads `pyproject.toml`, works out a set of package versions that satisfy every range at once (this is called resolving), writes the result to `uv.lock`, creates a private folder of installed packages for the project (a virtual environment, in `.venv/`), and runs commands inside it.
 
-A lock file is the resolver's answer, written down. Nobody edits it by hand. Its value is that everyone who installs from it gets the same versions: the laptop, the Colab session and the CI machine.
+A lock file is the resolver's answer, written down. Nobody edits it by hand. Its value is that everyone who installs from it gets the same versions: the laptop and the CI machine. (The Colab notebook does not install from it. Section 1.4 says what that means.)
 
 **Hashes.** A hash is a short fingerprint computed from the contents of a file. Change one byte of the file and the fingerprint changes completely. `uv.lock` stores a SHA-256 hash for every file it might download. When uv installs, it computes the hash of what it actually received and refuses the file if it does not match. So a version number says which release you asked for, and the hash proves you got the file that was there when the lock was written.
 
 ### 1.2 Why it matters here
 
-Three machines have to agree. The plan trains on a MacBook and on Colab, and tests in CI on Linux (`PLAN.md`, section 2.1). A model trained with one PyTorch version and tested with another is a source of faults that are slow to find.
+Three machines have to agree. The plan trains on a MacBook and on Colab, and tests in CI on Linux (`PLAN.md`, section 2.1). A model trained with one PyTorch version and tested with another is a source of faults that are slow to find. For the laptop and CI the lock enforces that agreement. For Colab it does not (section 1.4).
 
 The project also publishes its dependency list as part of what it is. The plan lists "the hashed lock and its CI checks" among the things that are never cut (section 2.4).
 
@@ -113,6 +113,8 @@ One more small file belongs here: `.python-version` holds the single line `3.13`
 - **No lock file:** `torch>=2.14` means whatever is newest on the day of install. The Mac, Colab and CI can each end up on a different version, and a result from one cannot be trusted on another.
 - **A lock without hashes:** the version is fixed but the file is not. If the file behind a version were replaced, nothing would notice.
 - **A lock that is not enforced:** someone edits `pyproject.toml`, forgets to update the lock, and installs something the lock never recorded. `uv sync --locked` in CI turns that into a failed job.
+
+**One machine is outside the lock.** The Colab notebook, `notebooks/pretrain_colab.ipynb` (added in commit `b35f6d1`), does not use uv. It installs the package with `pip install -q -e . --no-deps`, and the notebook's own text gives the reason: Colab already has a PyTorch with GPU support, and `--no-deps` stops pip from replacing it. It then runs `pip install -q -U datasets`, which takes the newest release of that library on the day. So on Colab no version is fixed by `uv.lock`, no hash is checked, and the cooling off date of section 2 does not apply. What stands in for the lock there is weaker: the first cell prints the Python and PyTorch versions, and four test files are run before anything long starts. The notebook has not been run on Colab yet (GAP-020 in chapter 13), so which versions it meets there is not known.
 
 Two limits, so the guarantee is not overstated:
 
@@ -199,6 +201,8 @@ Each defence answers a failure you can picture:
 - An action referenced by tag is re-pointed, and the next push runs new code with access to the repository.
 
 And one honest gap: of the five defences, the name check is the only one that depends on a person remembering to do it.
+
+A second gap arrived with the Colab notebook. Three of the five defences (the cooling off date, the hashes and the audit) work through `uv.lock`, and the notebook installs with pip and without the lock (section 1.4). The packages a Colab run uses are protected by none of the three.
 
 ## 3. The src layout and dependency groups (CON-052)
 
@@ -360,7 +364,7 @@ Five steps, each a separate proof:
 | `uv run mypy` | The package passes strict type checking |
 | `uv run pytest` | The tests that need no PyTorch pass |
 
-This job installs the `dev` group only, so PyTorch is absent. The three test files that need it skip themselves with one line at the top.
+This job installs the `dev` group only, so PyTorch is absent. The four test files that need it (`tests/test_encoder.py`, `tests/test_pretrain.py`, `tests/test_probe.py` and `tests/test_rtd.py`) skip themselves with one line at the top.
 
 `tests/test_encoder.py`:
 
@@ -370,7 +374,7 @@ import pytest
 torch = pytest.importorskip("torch")
 ```
 
-`importorskip` means: import this, and if it is not installed, skip the whole file instead of failing. A run for this chapter with torch and datasets blocked from import gave 31 tests passed and 3 files skipped, which is what this job sees.
+`importorskip` means: import this, and if it is not installed, skip the whole file instead of failing. A run for this chapter at commit `b35f6d1` with torch and datasets blocked from import gave 31 tests passed and 4 files skipped, which is what this job sees.
 
 **Job 2, `train-tests`: the model and the training loop work.**
 
@@ -387,7 +391,7 @@ torch = pytest.importorskip("torch")
       - run: uv run pytest
 ```
 
-It installs the `train` group too and runs the full suite once, on Python 3.13. With torch present nothing skips: all 57 tests run (counted with `pytest --collect-only` in an environment with the train group). That includes the tests chapter 04 relies on: the model can memorise one batch, a resumed run ends with identical weights, padding does not leak.
+It installs the `train` group too and runs the full suite once, on Python 3.13. With torch present nothing skips: all 75 tests run (counted with `pytest --collect-only` in an environment with the train group). That includes the tests chapter 04 relies on: the model can memorise one batch, a resumed run ends with identical weights, padding does not leak. It also includes the 15 tests of the second pretraining method in `tests/test_rtd.py`, which starts with the same `importorskip` line and would be skipped in job 1 just as silently.
 
 **Job 3, `audit`: no locked package has a known vulnerability.** Its two commands are shown in section 2.3.
 
@@ -398,10 +402,11 @@ What the three jobs prove together, and what they do not:
 | The lock is in step and installs with hashes | Anything on a GPU. The runners are CPU only, so the Apple GPU path and half precision on NVIDIA are untested (GAP-002 in chapter 13) |
 | Lint, format and strict types on Python 3.12, 3.13 and 3.14 | The model code on Python 3.12 or 3.14: `train-tests` runs on 3.13 only |
 | The tests that need no PyTorch, on three Python versions (31 in a local run on Python 3.13) | PyTorch 2.14: the lock pins 2.15.0 (section 10) |
-| All 57 tests, with PyTorch, on Python 3.13 on Linux | macOS or Windows: every job runs on `ubuntu-latest` |
+| All 75 tests, with PyTorch, on Python 3.13 on Linux | macOS or Windows: every job runs on `ubuntu-latest` |
 | No known vulnerability in any locked version on the day of the run | That package names are trustworthy (section 2.3), or that a long training run gives a good model |
+| | The Colab notebook. No job opens it, lints it or runs it (section 5.3) |
 
-The same commands were run locally for this chapter at commit `0c7b942`, in an environment with the train group on Python 3.13: `ruff check` reported no errors, `ruff format --check` reported 17 files already formatted, `mypy` reported no issues in 2 source files, and `pytest` passed 57 tests. The results of the hosted CI runs were not checked for this chapter. Chapter 13 discusses them under GAP-009.
+The same commands were run locally for this chapter at commit `b35f6d1`, in an environment with the train group on Python 3.13: `ruff check` reported no errors, `ruff format --check` reported 18 files already formatted, `mypy` reported no issues in 2 source files, and `pytest` passed 75 tests. The results of the hosted CI runs were not checked for this chapter. Chapter 13 discusses them under GAP-009.
 
 ### 4.4 What goes wrong without it
 
@@ -434,6 +439,8 @@ All three are configured in one place.
 line-length = 100
 target-version = "py312"
 src = ["src", "tests", "."]
+# Notebook cells are mostly shell commands, which cannot be wrapped at 100 columns.
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
@@ -460,7 +467,15 @@ addopts = "-q"
 | `SIM` | Needless complexity | An `if` that can be one expression |
 | `RUF` | ruff's own rules | Assorted checks |
 
-ruff runs over the whole repository (`ruff check .`): the package, `training/` and `tests/`.
+ruff runs over the package, `training/` and `tests/` (`ruff check .`). One folder is left out on purpose.
+
+**The notebooks folder is excluded.** ruff can read notebooks as well as plain Python files, and it skips some folders by default, such as `.venv` and `.git`. `extend-exclude = ["notebooks"]` adds one more folder to that list. Since commit `b35f6d1` it holds one file, `notebooks/pretrain_colab.ipynb`, which runs the second pretraining method on Colab ([chapter 07](07-pretraining.md), section 16).
+
+Why exclude it: the comment in `pyproject.toml` gives the reason. A notebook cell can hold a shell command, written with a `!` in front, and a long command line cannot be broken to fit 100 columns the way Python code can. Checked for this chapter by pointing ruff at the notebook with the same line length and the same rule families: it reports exactly two problems, both "line too long", and both on shell commands (the test command at 101 columns and the training command at 122). The formatter has no complaint about the file.
+
+What it costs: an exclusion is by folder, not by rule. The Python in the notebook's cells (a little, mostly paths and file copies) is now read by no tool at all. ruff skips it, mypy reads only `src`, and no test opens the file. The only check left for it is running it, and it has not been run on Colab yet (GAP-020 in chapter 13). A narrower setting, such as switching off only the line length rule for that folder, would have kept the other rule families. That is an observation about the choice, not something the project's documents discuss.
+
+Run for this chapter: `ruff check --show-files .` lists 15 Python files and `pyproject.toml`, and nothing under `notebooks/`.
 
 **mypy** (2.4.1), strict. The key line is `files = ["src"]`. mypy checks the package and nothing else. At this commit that is 2 source files, `src/sentext/__init__.py` and `src/sentext/bpe.py`. The training code and the tests are not type checked. You can see the difference in the code itself: every function in `src/sentext/bpe.py` declares what it returns, while `load` in `training/data.py` (shown in section 3.3) has no return type, which strict mode would reject if it looked there.
 
@@ -468,23 +483,29 @@ The empty file `src/sentext/py.typed` is the other half of this. It is a marker 
 
 **pytest** (9.2.0). Tests live in `tests/`. `pythonpath = ["."]` puts the repository root on the import path, which is what lets a test write `from training.encoder import ...` although `training/` is not an installed package. `-q` keeps the output short.
 
-The 57 tests by file (from `pytest --collect-only`):
+The 75 tests by file (from `pytest --collect-only` at commit `b35f6d1`):
 
 | File | Tests | Needs PyTorch |
 |---|---|---|
 | `tests/test_bpe.py` | 26 | No |
 | `tests/test_data.py` | 4 | No |
 | `tests/test_package.py` | 1 | No |
-| `tests/test_encoder.py` | 10 | Yes |
-| `tests/test_pretrain.py` | 11 | Yes |
+| `tests/test_encoder.py` | 11 | Yes |
+| `tests/test_pretrain.py` | 13 | Yes |
 | `tests/test_probe.py` | 5 | Yes |
+| `tests/test_rtd.py` | 15 | Yes |
 
-The tests use four techniques worth recognising, because later chapters lean on them:
+That is 18 more than at commit `0c7b942`: 15 in the new file, 2 more in `tests/test_pretrain.py` (one test was replaced and two added) and 1 more in `tests/test_encoder.py`.
+
+The tests use five techniques worth recognising, because later chapters lean on them:
 
 1. **A slow, obvious version as the referee.** The fast tokenizer trainer is checked against a naive one on the same input (`test_fast_trainer_matches_naive_trainer`, chapter 05). The fast attention is checked against the hand written one (chapter 06).
 2. **Invariants.** A statement that must hold whatever the input: a text's vectors do not depend on its batch (chapter 04, section 8).
 3. **A tiny end to end run.** A small model on a toy corpus must actually learn (`test_training_learns_the_pattern`, chapter 07).
 4. **Do it twice and compare.** A resumed run against an uninterrupted one, bit for bit (chapter 04, section 11).
+5. **Swap one part for a stand in.** pytest's `monkeypatch` replaces a function for the length of one test. `tests/test_rtd.py` uses it to replace the function that draws replacement tokens, once with one that always returns the right answer and once with one that returns random tokens, so that the part under test is the only thing that varies (chapter 07, sections 13 and 15).
+
+A sixth habit is not in the test files but in the history: a test is only trusted once it has been seen to fail. Commit `866970a` replaced a test that could not fail, and its message records that the new one does fail when the code is broken by hand (BUG-004 in chapter 13).
 
 ### 5.4 What goes wrong without it
 
@@ -524,7 +545,7 @@ Some packages are in `uv.lock` only because something else needs them, and three
 
 ## 7. Tools the plan names that are not added yet
 
-None of these is in `pyproject.toml`. Versions in this table are the "latest on 2026-11-29" figures from `PLAN.md`, section 3. They are the plan's, not the lock's.
+None of these is in `pyproject.toml`. Versions in this table are the "latest on 2026-11-29" figures from `PLAN.md`, section 3. They are the plan's, not the lock's. One row is no longer "not added": the Colab notebook now exists, and its row says what state it is in.
 
 | Tool | Planned role | Planned as | Plan's version | Status |
 |---|---|---|---|---|
@@ -542,7 +563,7 @@ None of these is in `pyproject.toml`. Versions in this table are the "latest on 
 | Dockerfile | Container for the demo | Repository file | | Not written |
 | Render | Hosts the live demo, free tier | Service | | Not set up |
 | GitHub Pages | Hosts the sample report | Service | | Not set up |
-| Colab notebook | Run B on a free GPU | A notebook under `notebooks/` | | Not written |
+| Colab notebook | Run B on a free GPU | A notebook under `notebooks/` | | Written: `notebooks/pretrain_colab.ipynb`, commit `b35f6d1`. Not yet run on Colab (GAP-020 in chapter 13). It adds no package to `pyproject.toml` and installs with pip, outside the lock (section 1.4) |
 | PyPI trusted publishing | Releases without a stored token | Release workflow | | Not written |
 
 Dropped by the plan after review and not expected to appear: pandas, typer, pydantic as a direct dependency, scikit-learn at runtime, python-multipart, httpx (section 3).
@@ -556,11 +577,16 @@ The rules the project follows for its history, from `PLAN.md` section 10 and fro
 3. **Pushed to `main`.** Finished work goes to `main` directly, and the CI run on `main` is the check (section 4).
 4. **Dates are never edited.** A commit carries the time the work was finished.
 5. **Bugs get their own commits.** A bug is fixed in a commit of its own and written up in chapter 13 with the commit and the evidence.
-6. **No em or en dashes anywhere in the repository.** A search of every tracked file at this commit found none.
+6. **No em or en dashes in anything a person wrote for the repository.** A search of every tracked file at this commit found the two characters in one place only: `src/sentext/assets/models/tokenizer.json`, where each is an entry of the learned vocabulary, because the training text contains them. No source file, document, notebook or commit message has one.
 
 The rebuild's history so far, from `git log --oneline` (newest first):
 
 ```text
+b35f6d1 Add the Colab notebook for replaced token detection
+d331a8f Add replaced token detection as a second pretraining method
+b18bb3a Tie checkpoints and the encoded corpus to their tokenizer and settings
+36356f7 Correct two comments that claimed more than was measured
+866970a Fix a test that could not fail: validation leak into training batches
 0c7b942 Add the training runbook
 7c35055 Add a linear probe to check that pretraining is working
 c9dd596 Run the PyTorch tests in CI and tidy two things for the Mac
@@ -576,9 +602,12 @@ a57d9cd Start the sentext package: pyproject, lock file, lint and type checks
 
 Reading the list top to bottom in reverse is a fair summary of chapter 01's "what is built". That is the point of rule 1 and rule 2: the history doubles as a table of contents.
 
-Two honest notes on how well the rules hold:
+The five newest lines show rule 5 at work. Three of them fix something and nothing else: a test (`866970a`), two comments (`36356f7`), and the missing link between a checkpoint and its tokenizer (`b18bb3a`). Chapter 13 tells them as BUG-004, BUG-005 and BUG-007.
+
+Three honest notes on how well the rules hold:
 
 - `c9dd596` carries three changes: a new CI job, the half precision switch, and the GoEmotions label groupings. Its message lists all three, but it is not one topic.
+- `b35f6d1` adds the notebook and its runbook section, and also a new command line option of the trainer (`--checkpoint-every`) and the ruff exclusion. Its message names the first three. They belong together, since the notebook uses the option, but it is more than a notebook.
 - Rule 3 interacts with the `concurrency` setting in CI (section 4.3). Two pushes close together cancel the first one's CI run. Chapter 13 records a case of this as GAP-009. The practical habit: wait for the run to finish before pushing again.
 
 Why these rules, in terms of what they protect: a history of small, plainly named commits lets the owner study one piece at a time, lets a bug be traced to the commit that introduced it, and lets any single change be undone without unpicking others.
@@ -601,7 +630,7 @@ Creates `.venv/` and installs the package, numpy and the `dev` group.
 uv run pytest
 ```
 
-Runs the tests. With only the `dev` group, the three PyTorch test files skip.
+Runs the tests. With only the `dev` group, the four PyTorch test files skip.
 
 ```bash
 uv run ruff check . && uv run mypy
@@ -625,11 +654,11 @@ uv sync --group train
 uv run pytest
 ```
 
-Now all 57 tests run. On the 4 CPU machine used for this chapter the suite took about 35 seconds. `RUNBOOK.md` asks for this before any long run: "All tests should pass before anything long is started."
+Now all 75 tests run. On the 4 CPU machine used for this chapter the suite took about 54 seconds at commit `b35f6d1` (about 35 seconds at `0c7b942`, with 57 tests). `RUNBOOK.md` asks for this before any long run: "All tests should pass before anything long is started."
 
 `RUNBOOK.md` gives the clone address as `https://github.com/I-can-do-everything/SenText.git` (see section 10 on the name).
 
-### 9.3 Training, step by step (from RUNBOOK.md, sections 2 to 6)
+### 9.3 Training, step by step (from RUNBOOK.md, sections 2 to 7)
 
 `RUNBOOK.md` says you need about 8 GB of free disk. Every step can be interrupted and run again.
 
@@ -637,9 +666,10 @@ Now all 57 tests run. On the 4 CPU machine used for this chapter the suite took 
 |---|---|---|
 | Check the datasets | `uv run python -m training.data check` | Loads a few rows of every dataset |
 | Build the corpus | `uv run python -m training.data corpus` | Writes `data/corpus.txt`, about 4 minutes, 1.6 GB |
-| Encode it | `uv run python -m training.data encode` | Writes `data/corpus.bin`, 0.7 GB. Expect 3,642,325 documents and 367,018,284 tokens |
-| Measure speed | `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark` | Prints tokens per second and how many steps fit in 3.5, 9, 18 and 24 hours |
-| Pretrain | `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --run-dir runs/mlm --steps 100000` | The long run. Logs every 50 steps, evaluates every 1,000, saves every 500. Replace 100000 with the step count chosen from the benchmark |
+| Encode it | `uv run python -m training.data encode` | Writes `data/corpus.bin`, 0.7 GB. Expect 3,642,325 documents and 367,018,284 tokens. (The code writes two small files next to it, which the runbook does not name: `data/corpus.offsets.npy` and `data/corpus.meta.json`. Training refuses to start without the second, see chapter 07, section 8) |
+| Measure speed | `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain benchmark --objective mlm` | Prints tokens per second and how many steps fit in 3.5, 9, 18 and 24 hours |
+| Pretrain, masked language model | `PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i uv run python -m training.pretrain train --objective mlm --steps 100000` | The long run. Checkpoints and the log go to `runs/mlm/`. Logs every 50 steps, evaluates every 1,000, saves every 500. Replace 100000 with the step count chosen from the benchmark |
+| Pretrain a second way, replaced token detection | On Colab: open `notebooks/pretrain_colab.ipynb`, set the runtime to a T4 GPU, run the cells from the top. Anywhere else: `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.pretrain train --objective rtd --steps 100000` | The second method on the same data and the same encoder shape. The notebook keeps the checkpoints and the encoded corpus on Google Drive. Watch `f1` in the log, not accuracy. Not yet run on Colab |
 | Probe | `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python -m training.probe runs/mlm/last.pt` | Prints PASS when the pretrained encoder is clearly better than an untrained one on both tasks |
 | Keep the logs | `mkdir -p benchmarks/logs && cp runs/mlm/log.jsonl benchmarks/logs/mlm.jsonl && cp runs/mlm/probe_step*.json benchmarks/logs/` | Copies the small log files to where git will track them |
 
@@ -662,13 +692,13 @@ One caution that is not from the project's documents and is not verified here: `
 
 > **Docs and code differ.** `PLAN.md` (section 3) lists the dev group as pytest, ruff, mypy, httpx2 and pip-audit. `pyproject.toml` has pytest, ruff and mypy. pip-audit is run through `uvx` in CI. httpx2 has no use yet, because there is no web app to test.
 
-> **Docs and code differ.** `PLAN.md` (section 3) says training code must run on torch 2.14 and 2.15. The lock pins 2.15.0 and CI tests only that. Nothing has been run on 2.14.
+> **Docs and code differ.** `PLAN.md` (section 3) says training code must run on torch 2.14 and 2.15. The lock pins 2.15.0 and CI tests only that. Nothing has been run on 2.14. The Colab notebook is where another version would be met, because it keeps Colab's own PyTorch (section 1.4), and it has not been run yet.
 
 > **Docs and code differ.** `PLAN.md` calls the code repository `TextSense`. `pyproject.toml` (the `Repository` link), `README.md` and `RUNBOOK.md` use `github.com/I-can-do-everything/SenText`. Which name the hosted repository carries now is not verified here.
 
 Things the code has that the plan does not mention: the `exclude-newer` date, the `persist-credentials: false` and `permissions` lines in CI, and the separate `train-tests` job.
 
-Not verified for this chapter: what slopsquatting-guard checks, that the pinned action hashes match the release tags in their comments, the results of the hosted CI runs, and whether `exclude-newer` also applies when uv fetches hatchling or pip-audit.
+Not verified for this chapter: what slopsquatting-guard checks, that the pinned action hashes match the release tags in their comments, the results of the hosted CI runs (including for the five commits after `0c7b942`), whether `exclude-newer` also applies when uv fetches hatchling or pip-audit, and which versions of Python, PyTorch and `datasets` a Colab session provides.
 
 ---
 
