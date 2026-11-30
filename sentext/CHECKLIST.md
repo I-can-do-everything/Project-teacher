@@ -8,7 +8,7 @@ the training runs are what the whole schedule waits on, so sections 1 to
 Tick a box by changing `[ ]` to `[x]`. Every command is also in
 `RUNBOOK.md` in the code repository, with more explanation.
 
-Last updated: Monday 30 November 2026, 17:15.
+Last updated: Monday 30 November 2026, 17:45.
 
 ## 0. Optional: see what works already (5 minutes)
 
@@ -90,10 +90,15 @@ Start with `git pull` in the SenText folder so the Mac has it.
 If Colab never gave a GPU, skip the two Colab lines. Everything else
 still works on the Mac's checkpoint alone.
 
-## 8. Thursday 3 December
+## 8. Thursday 3 December: export the winner
 
-- [ ] Morning: tone probes, calibration and export (about 30 minutes)
-- [ ] Commit the exported model and the result files
+The code for this is in the repository too (`RUNBOOK.md`, section 8).
+
+- [ ] `git pull`, then look at `benchmarks/results.json`: the run whose `hybrid` scores are best is the winner
+- [ ] Export it (replace `mlm` with the winner's name): `uv run python -m training.export runs/joint/mlm/model.pt`
+- [ ] It prints the scores of the 32 bit and the 8 bit version and which one it kept. Send those lines
+- [ ] Check the tool uses it: `uv run sentext info` should show the encoder, and `uv run sentext profile src/sentext/assets/sample.csv -o out/` should say `models: encoder (...)`
+- [ ] Commit the model and the numbers: `git add benchmarks src/sentext/assets/models && git commit -m "Add training results and the exported encoder" && git push`
 
 ## 9. Friday 4 December
 
