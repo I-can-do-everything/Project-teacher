@@ -225,7 +225,6 @@ Each of these is a difference between what the plan (`PLAN.md` in this folder's 
 
 | ID | Gap | Evidence | Closed by |
 |---|---|---|---|
-| GAP-001 | The profiler does not exist yet. There is no reader, pipeline, baseline model, report, command line or web app. `README.md` describes the finished tool | `git ls-files` shows only `bpe.py` in the package | Days 1 to 3 of the plan |
 | GAP-002 | Nothing has been run on a GPU. The Apple GPU path and the half precision path on CUDA are untested; every number so far is from a 4 vCPU cloud machine | No GPU log in the repository | The first benchmark on the Mac and on Colab |
 | GAP-004 | The corpus is narrower than the plan describes. It is Amazon reviews plus GoEmotions comments only, about 99% reviews by document count. DynaSent and the politeness text are not in it | `corpus_texts` in `training/data.py` | Not planned to close before pretraining; a limit to state in the README |
 | GAP-005 | The tokenizer was trained on the first 1,500,000 documents, not the whole corpus | `RUNBOOK.md`, section 2 | Accepted; common words are well covered by then |
@@ -242,12 +241,17 @@ Each of these is a difference between what the plan (`PLAN.md` in this folder's 
 | GAP-021 | A replaced token detection run is only proved reproducible on the CPU. The generator's guesses are drawn on the training device. The checkpoint stores that device's random state for CUDA but not for the Apple GPU, and evaluation cannot put the Apple GPU's stream back (BUG-008) | `sample_tokens`, `Trainer.save` and `Trainer.evaluate` in `training/pretrain.py` | Open; the run still resumes, it just may not match bit for bit |
 | GAP-022 | No run shows the discriminator learning from the real generator's guesses. On both toy corpora its F1 stays near zero once the generator has learned a little (BUG-006), and the only run on real text is an 80 step smoke test | Measured for BUG-006 | The `f1` column of the first real run. The masked language model run is the fallback if it stays at zero |
 | GAP-023 | The probe does not check that a checkpoint's tokenizer hash matches the tokenizer file it loads | `training/probe.py` | Open |
+| GAP-024 | The baseline model file carries a 30,000 by 64 table of weights (about 3.8 MB before compression, in a 4.2 MB file) that turns a text into a small vector, and the pipeline no longer reads that vector. Themes moved to content words ([chapter 03](03-the-profiler.md)) | `predict_rows` in `src/sentext/baseline.py`, `profile` in `src/sentext/pipeline.py` | Dropping the table at the next baseline retrain, unless something comes to need it |
+| GAP-025 | The part of reservoir sampling that replaces a kept row has never run in a test, because no test file has more than 20,000 rows | `profile` in `src/sentext/pipeline.py` | A test with the sample size made small |
+| GAP-026 | The first benchmark on the owner's Mac crashed inside PyTorch's Apple GPU code, in the encoder's first linear layer. Commit c2b14c8 routes linear layers through a matrix product on Apple GPUs as a best guess at a fix; it has not been tried on the Mac yet. Commit 44a67ff added `--device cpu` as a way round | `Linear` in `training/encoder.py` | The next run on the Mac. This becomes a bug story once the outcome is known |
+| GAP-027 | Chapters 08 (joint training and the hybrid), 10 (export and the runtime) and 11 (the web demo) are not written, though their code exists | This folder | Being written next |
 
 
 ### Closed gaps
 
 | ID | Gap | Closed by |
 |---|---|---|
+| GAP-001 | The profiler did not exist | Commits c886524 to 7a704cd. Taught in [chapter 02](02-text-as-data-and-the-baseline-models.md) and [chapter 03](03-the-profiler.md) |
 | GAP-003 | Replaced token detection was not built | Commit d331a8f. Taught in [chapter 07](07-pretraining.md) |
 | GAP-010 | A test that did not call the batcher | BUG-004 |
 | GAP-011 | An overstated comment about the cost of scoring every position | BUG-005 |

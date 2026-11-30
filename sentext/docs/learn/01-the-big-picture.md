@@ -9,7 +9,7 @@ What you will learn:
 - The 5 day schedule and how far the code has come
 - What every tracked file in the repository is for
 
-Checked against commit `b35f6d1` of the code repository on 2026-11-29. Paths are relative to the root of that repository. The build plan is `PLAN.md`, one folder above this teaching folder.
+Checked against commit `b35f6d1` of the code repository on 2026-11-29. Paths are relative to the root of that repository. The build plan is `PLAN.md`, one folder above this teaching folder. The status table in section 1 was brought up to date at commit `c2b14c8` on 2026-11-30; the rest of this chapter (the repository map, the commit count) still describes the earlier state.
 
 ---
 
@@ -30,12 +30,14 @@ The package is called `sentext`. Its goal is a tool that reads a file of texts (
 | Colab notebook for the second method's long run | Written. Not yet run on Colab | `notebooks/pretrain_colab.ipynb` |
 | Training instructions | Written | `RUNBOOK.md` |
 | Lock file, lint, types, tests, CI | Built | `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml` |
-| Readers, writers, pipeline, command line | Planned, not built | |
-| TF-IDF baseline models | Planned, not built | |
-| Quality checks, keywords, themes, trends, HTML report | Planned, not built | |
-| Web demo | Planned, not built | |
-| Joint training, tone scores, calibration | Planned, not built | |
-| Export to ONNX, quantisation, benchmarks | Planned, not built | |
+| Readers, writers, pipeline, command line | Built ([chapter 03](03-the-profiler.md)) | `src/sentext/readers.py`, `writers.py`, `pipeline.py`, `cli.py` |
+| TF-IDF baseline models | Built and trained; scores in `benchmarks/results.json` ([chapter 02](02-text-as-data-and-the-baseline-models.md)) | `src/sentext/tfidf.py`, `baseline.py`, `training/baselines.py` |
+| Quality checks, keywords, themes, trends, HTML report | Built ([chapter 03](03-the-profiler.md)) | `src/sentext/quality.py`, `keywords.py`, `themes.py`, `report.py` |
+| Web demo | Built, not hosted. Not taught yet | `src/sentext/web.py`, `jobs.py`, `Dockerfile` |
+| Joint training | Built and smoke tested on a CPU, no real run yet. Not taught yet | `training/joint.py` |
+| Tone scores beyond positivity, calibration | Planned, not built | |
+| Export to ONNX, quantisation, the runtime that runs the encoder | Built and proved on a smoke model. Not taught yet | `training/export.py`, `src/sentext/encoder.py` |
+| The benchmark table | Planned, not built | |
 
 No trained encoder weights are in the repository. The folder `runs/`, where checkpoints go, is ignored by git (see `.gitignore`).
 

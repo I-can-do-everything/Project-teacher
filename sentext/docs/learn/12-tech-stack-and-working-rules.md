@@ -347,7 +347,9 @@ Then come three jobs, which run side by side on separate machines.
 ```yaml
       # --locked fails the job if uv.lock is out of step with pyproject.toml,
       # so nothing gets installed that is not in the lock with its hash.
-      - run: uv sync --locked
+      # The extras are small and let the tests of the demo and of the
+      # encoder runtime run here too.
+      - run: uv sync --locked --extra web --extra encoder
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
@@ -387,11 +389,11 @@ torch = pytest.importorskip("torch")
     runs-on: ubuntu-latest
     steps:
       ...
-      - run: uv sync --locked --group train
+      - run: uv sync --locked --group train --extra web --extra encoder
       - run: uv run pytest
 ```
 
-It installs the `train` group too and runs the full suite once, on Python 3.13. With torch present nothing skips: all 75 tests run (counted with `pytest --collect-only` in an environment with the train group). That includes the tests chapter 04 relies on: the model can memorise one batch, a resumed run ends with identical weights, padding does not leak. It also includes the 15 tests of the second pretraining method in `tests/test_rtd.py`, which starts with the same `importorskip` line and would be skipped in job 1 just as silently.
+It installs the `train` group too and runs the full suite once, on Python 3.13. With torch present nothing skips (75 tests when this was first counted with `pytest --collect-only`; the suite has grown a good deal since, with the profiler, the web demo, joint training and export). That includes the tests chapter 04 relies on: the model can memorise one batch, a resumed run ends with identical weights, padding does not leak. It also includes the 15 tests of the second pretraining method in `tests/test_rtd.py`, which starts with the same `importorskip` line and would be skipped in job 1 just as silently.
 
 **Job 3, `audit`: no locked package has a known vulnerability.** Its two commands are shown in section 2.3.
 

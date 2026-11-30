@@ -13,16 +13,17 @@ Where the build plan and the code differ, the chapter teaches the code and
 says so.
 
 The project is being built over five days and this folder grows with it.
-A chapter is written when its code lands. Chapters 08 to 11 do not exist
-yet because their code does not. Chapters 02 and 03 are next: the file
-readers, the TF-IDF features and the baseline models are in the code but
-not yet taught here.
+A chapter is written when its code lands. Chapters 08, 10 and 11 are
+next: joint training, export and the web demo are in the code but not
+yet taught here. Chapter 09 waits for real training results.
 
 ## Reading order
 
 | # | Chapter | What it answers |
 | --- | --- | --- |
 | 01 | [The big picture](01-the-big-picture.md) | What the tool is for, why every model is trained from scratch and what that costs, the baseline first rule, one review's journey through the code, what exists today and what does not |
+| 02 | [Text as data and the baseline models](02-text-as-data-and-the-baseline-models.md) | How text becomes numbers, TF-IDF worked on one sentence, a linear model as a weighted sum, sentiment against emotion, the four data splits, the baseline's scores and what they do not show |
+| 03 | [The profiler](03-the-profiler.md) | One file's two passes through the tool, reading messy files, formula injection, quality flags, keywords, themes by k-means, reservoir sampling, a report that is safe to open, the command line |
 | 04 | [Neural network foundations](04-neural-network-foundations.md) | Tensors and shapes, losses and gradients, cross entropy, AdamW, the learning rate schedule, dropout, padding and masks, half precision, clipping, seeds |
 | 05 | [The tokenizer](05-the-tokenizer.md) | Why text is split into pieces of words, how byte pair encoding learns its merges, how the fast trainer works and how it is checked, how text is encoded |
 | 06 | [The transformer encoder](06-the-transformer-encoder.md) | Embeddings, attention worked by hand, heads, the mask, residuals, normalisation, pooling, the masked token head, and a parameter count that adds up |
@@ -31,10 +32,11 @@ not yet taught here.
 | 13 | [Bugs and known gaps](13-bugs-and-known-gaps.md) | Every defect found so far as a story (eight), including one where the first explanation was wrong, and the gaps between the plan and the code |
 | 14 | [Concept index](14-concept-index.md) | The order to learn the concepts in and what each level needs first, every concept by id, and a glossary |
 
-Read 01 first. After that the order that makes each chapter stand on the
-ones before it is 04, 05, 06, 07. Chapter 05 does not need 04, so the two
-can be swapped. Chapter 12 can be read at any point. Chapter 14 has the
-full learning path with the prerequisites of each level.
+Read 01 first, then 02 and 03: together they cover the whole working
+tool and need nothing else. The neural network chapters follow in the
+order 04, 05, 06, 07; chapter 05 does not need 04, so those two can be
+swapped. Chapter 12 can be read at any point. Chapter 14 has the full
+learning path with the prerequisites of each level.
 
 ## How to use this folder
 
@@ -68,4 +70,4 @@ folder lives in the separate `Project-teacher` repository, under
 describes. Paths in the chapters are relative to the code repository's
 root. The build plan is [PLAN.md](../../PLAN.md).
 
-<!-- learn: verified-commit=48cc5b9 date=2026-11-30 -->
+<!-- learn: verified-commit=c2b14c8 date=2026-11-30 -->

@@ -1189,7 +1189,7 @@ The measurement.
 
 ```python
     config = TrainConfig(steps=10**9, objective=objective)
-    trainer = Trainer(corpus, encoder_config, config, run_dir=None)
+    trainer = Trainer(corpus, encoder_config, config, run_dir=None, device=device)
     print(f"device: {trainer.device}, objective: {objective}")
     for _ in range(10):
         trainer.train_step()
@@ -1487,9 +1487,9 @@ The docstring gives the reason for the small size. A generator as strong as the 
         self.generator = Encoder(small, embeddings=self.encoder.embeddings)
         self.generator_head = MaskedTokenHead(small, self.encoder.embeddings)
         self.discriminator_head = nn.Sequential(
-            nn.Linear(config.hidden_size, config.hidden_size),
+            Linear(config.hidden_size, config.hidden_size),
             nn.GELU(),
-            nn.Linear(config.hidden_size, 1),
+            Linear(config.hidden_size, 1),
         )
 ```
 

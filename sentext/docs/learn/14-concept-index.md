@@ -27,11 +27,47 @@ Needs first: Nothing.
 | CON-002 | Training everything from scratch | [01, section 3](01-the-big-picture.md#3-training-everything-from-scratch-con-002) |
 | CON-003 | Baseline first | [01, section 4](01-the-big-picture.md#4-baseline-first-con-003) |
 
-### Level 2: how a neural network learns
+### Level 2: text as numbers, and the simplest model that learns
+
+Chapter: [02. Text as data and the baseline models](02-text-as-data-and-the-baseline-models.md).
+
+Needs first: Level 1. Nothing else. Read this before the neural network chapters: a linear model trained on labelled text is the simplest case of everything they explain.
+
+| ID | Concept | Where |
+|---|---|---|
+| CON-070 | Words and word pairs | [02, section 2](02-text-as-data-and-the-baseline-models.md#2-words-and-word-pairs-con-070) |
+| CON-071 | TF-IDF: how characteristic a term is | [02, section 3](02-text-as-data-and-the-baseline-models.md#3-tf-idf-how-characteristic-a-term-is-con-071) |
+| CON-072 | Sparse rows and the weighted sum | [02, section 4](02-text-as-data-and-the-baseline-models.md#4-sparse-rows-and-the-weighted-sum-con-072) |
+| CON-073 | Sentiment: one answer out of three | [02, section 5](02-text-as-data-and-the-baseline-models.md#5-sentiment-one-answer-out-of-three-con-073) |
+| CON-074 | Emotion: seven yes or no answers | [02, section 6](02-text-as-data-and-the-baseline-models.md#6-emotion-seven-yes-or-no-answers-con-074) |
+| CON-075 | Four splits, four jobs | [02, section 7](02-text-as-data-and-the-baseline-models.md#7-four-splits-four-jobs-con-075) |
+| CON-076 | The scores, and how to read them | [02, section 8](02-text-as-data-and-the-baseline-models.md#8-the-scores-and-how-to-read-them-con-076) |
+| CON-077 | One small vector per text | [02, section 9](02-text-as-data-and-the-baseline-models.md#9-one-small-vector-per-text-con-077) |
+| CON-078 | Storing a model as plain arrays | [02, section 10](02-text-as-data-and-the-baseline-models.md#10-storing-a-model-as-plain-arrays-con-078) |
+
+### Level 3: the tool itself
+
+Chapter: [03. The profiler](03-the-profiler.md).
+
+Needs first: Level 2, mainly TF-IDF rows (CON-071, CON-072). It does not need any of the neural network levels.
+
+| ID | Concept | Where |
+|---|---|---|
+| CON-080 | One file, two passes | [03, section 1](03-the-profiler.md#1-one-file-two-passes-con-080) |
+| CON-081 | Reading files that were not made for you | [03, section 2](03-the-profiler.md#2-reading-files-that-were-not-made-for-you-con-081) |
+| CON-082 | A cell that runs as a formula | [03, section 3](03-the-profiler.md#3-a-cell-that-runs-as-a-formula-con-082) |
+| CON-083 | Quality flags as bits | [03, section 4](03-the-profiler.md#4-quality-flags-as-bits-con-083) |
+| CON-084 | Keywords | [03, section 5](03-the-profiler.md#5-keywords-con-084) |
+| CON-085 | Themes: grouping rows by their content words | [03, section 6](03-the-profiler.md#6-themes-grouping-rows-by-their-content-words-con-085) |
+| CON-086 | A fair sample from a file of unknown length | [03, section 7](03-the-profiler.md#7-a-fair-sample-from-a-file-of-unknown-length-con-086) |
+| CON-087 | The report, and text that must never become markup | [03, section 8](03-the-profiler.md#8-the-report-and-text-that-must-never-become-markup-con-087) |
+| CON-088 | The command line | [03, section 9](03-the-profiler.md#9-the-command-line-con-088) |
+
+### Level 4: how a neural network learns
 
 Chapter: [04. Neural network foundations](04-neural-network-foundations.md).
 
-Needs first: Level 1. Python and a little linear algebra (what a vector and a matrix are).
+Needs first: Levels 1 and 2. Python and a little linear algebra (what a vector and a matrix are).
 
 | ID | Concept | Where |
 |---|---|---|
@@ -46,11 +82,11 @@ Needs first: Level 1. Python and a little linear algebra (what a vector and a ma
 | CON-018 | Gradient clipping | [04, section 10](04-neural-network-foundations.md#10-gradient-clipping-con-018) |
 | CON-019 | Seeds and determinism | [04, section 11](04-neural-network-foundations.md#11-seeds-and-determinism-con-019) |
 
-### Level 3: turning text into token ids
+### Level 5: turning text into token ids
 
 Chapter: [05. The tokenizer](05-the-tokenizer.md).
 
-Needs first: Level 1. It does not need level 2, so it can be read before it.
+Needs first: Level 1. It does not need the level before it, so the two can be swapped.
 
 | ID | Concept | Where |
 |---|---|---|
@@ -62,11 +98,11 @@ Needs first: Level 1. It does not need level 2, so it can be read before it.
 | CON-024 | Special tokens and their fixed ids | [05, section 7](05-the-tokenizer.md#7-special-tokens-and-their-fixed-ids-con-024) |
 | CON-026 | Encoding | [05, section 8](05-the-tokenizer.md#8-encoding-con-026) |
 
-### Level 4: the transformer encoder
+### Level 6: the transformer encoder
 
 Chapter: [06. The transformer encoder](06-the-transformer-encoder.md).
 
-Needs first: Levels 2 and 3. From level 2 mainly tensors and shapes (CON-010), dropout (CON-015) and padding and masks (CON-016). From level 3 the special tokens (CON-024).
+Needs first: Levels 4 and 5. From level 4 mainly tensors and shapes (CON-010), dropout (CON-015) and padding and masks (CON-016). From level 5 the special tokens (CON-024).
 
 | ID | Concept | Where |
 |---|---|---|
@@ -81,11 +117,11 @@ Needs first: Levels 2 and 3. From level 2 mainly tensors and shapes (CON-010), d
 | CON-038 | Mean pooling: one vector per text | [06, section 10](06-the-transformer-encoder.md#10-mean-pooling-one-vector-per-text-con-038) |
 | CON-039 | The masked token head and sharing the embedding table (weight tying) | [06, section 11](06-the-transformer-encoder.md#11-the-masked-token-head-and-sharing-the-embedding-table-weight-tying-con-039) |
 
-### Level 5: pretraining
+### Level 7: pretraining
 
 Chapter: [07. Pretraining](07-pretraining.md).
 
-Needs first: Levels 2, 3 and 4. All of level 2 is used here: this is where the loss, the optimizer, the schedule and the seeds come together. CON-040 to CON-049 are the masked language model and everything around a long run. CON-060 to CON-064 are the second method, replaced token detection, and need the first ten.
+Needs first: Levels 4, 5 and 6. All of level 4 is used here: this is where the loss, the optimizer, the schedule and the seeds come together. CON-040 to CON-049 are the masked language model and everything around a long run. CON-060 to CON-064 are the second method, replaced token detection, and need the first ten.
 
 | ID | Concept | Where |
 |---|---|---|
@@ -121,13 +157,11 @@ Needs first: Level 1. Read it whenever you want to run something; nothing else d
 
 ## 2. Still to come
 
-These levels have no chapter yet, because their code does not exist yet. The numbers show where each will sit in the reading order once written.
+These have no chapter yet. For 08, 10 and 11 the code exists and the chapter is being written; 09 waits for real training results. The numbers show where each will sit in the reading order once written.
 
 | Chapter | Level | Concepts it will teach | Needs first |
 |---|---|---|---|
-| 02 | Text as data and classical learning | Bag of words, TF-IDF, cosine similarity, logistic regression, train, validation and test splits, macro F1 | Level 1. It will come before level 2 in the reading order, since a linear model is the simplest thing that learns from a loss |
-| 03 | The profiler | The pipeline, quality checks, k-means clustering for themes, the report | Chapter 02 |
-| 08 | Embeddings, heads and the tone profile | Contrastive learning, multi task training, multi label outputs, probes on a frozen model | Level 5 |
+| 08 | Joint training and the hybrid | Contrastive learning, multi task training, blending two models. The code exists | Level 7 |
 | 09 | Benchmarks and calibration | Calibration, seeds and intervals, ablations | Chapter 08 |
 | 10 | Export and fast inference | ONNX, quantisation, measuring speed | Chapter 08 |
 | 11 | The web demo | The API, background jobs, upload limits, hosting | Chapter 03 |
@@ -186,6 +220,24 @@ These levels have no chapter yet, because their code does not exist yet. The num
 | CON-062 | What counts as replaced, and keeping the two losses apart | [07, section 13](07-pretraining.md#13-what-counts-as-replaced-and-keeping-the-two-losses-apart-con-062) |
 | CON-063 | Measuring a detector: precision, recall and F1 | [07, section 14](07-pretraining.md#14-measuring-a-detector-precision-recall-and-f1-con-063) |
 | CON-064 | Why the detector tests use grouped tokens | [07, section 15](07-pretraining.md#15-why-the-detector-tests-use-grouped-tokens-con-064) |
+| CON-070 | Words and word pairs | [02, section 2](02-text-as-data-and-the-baseline-models.md#2-words-and-word-pairs-con-070) |
+| CON-071 | TF-IDF: how characteristic a term is | [02, section 3](02-text-as-data-and-the-baseline-models.md#3-tf-idf-how-characteristic-a-term-is-con-071) |
+| CON-072 | Sparse rows and the weighted sum | [02, section 4](02-text-as-data-and-the-baseline-models.md#4-sparse-rows-and-the-weighted-sum-con-072) |
+| CON-073 | Sentiment: one answer out of three | [02, section 5](02-text-as-data-and-the-baseline-models.md#5-sentiment-one-answer-out-of-three-con-073) |
+| CON-074 | Emotion: seven yes or no answers | [02, section 6](02-text-as-data-and-the-baseline-models.md#6-emotion-seven-yes-or-no-answers-con-074) |
+| CON-075 | Four splits, four jobs | [02, section 7](02-text-as-data-and-the-baseline-models.md#7-four-splits-four-jobs-con-075) |
+| CON-076 | The scores, and how to read them | [02, section 8](02-text-as-data-and-the-baseline-models.md#8-the-scores-and-how-to-read-them-con-076) |
+| CON-077 | One small vector per text | [02, section 9](02-text-as-data-and-the-baseline-models.md#9-one-small-vector-per-text-con-077) |
+| CON-078 | Storing a model as plain arrays | [02, section 10](02-text-as-data-and-the-baseline-models.md#10-storing-a-model-as-plain-arrays-con-078) |
+| CON-080 | One file, two passes | [03, section 1](03-the-profiler.md#1-one-file-two-passes-con-080) |
+| CON-081 | Reading files that were not made for you | [03, section 2](03-the-profiler.md#2-reading-files-that-were-not-made-for-you-con-081) |
+| CON-082 | A cell that runs as a formula | [03, section 3](03-the-profiler.md#3-a-cell-that-runs-as-a-formula-con-082) |
+| CON-083 | Quality flags as bits | [03, section 4](03-the-profiler.md#4-quality-flags-as-bits-con-083) |
+| CON-084 | Keywords | [03, section 5](03-the-profiler.md#5-keywords-con-084) |
+| CON-085 | Themes: grouping rows by their content words | [03, section 6](03-the-profiler.md#6-themes-grouping-rows-by-their-content-words-con-085) |
+| CON-086 | A fair sample from a file of unknown length | [03, section 7](03-the-profiler.md#7-a-fair-sample-from-a-file-of-unknown-length-con-086) |
+| CON-087 | The report, and text that must never become markup | [03, section 8](03-the-profiler.md#8-the-report-and-text-that-must-never-become-markup-con-087) |
+| CON-088 | The command line | [03, section 9](03-the-profiler.md#9-the-command-line-con-088) |
 
 ## 4. Glossary
 
@@ -214,20 +266,20 @@ These levels have no chapter yet, because their code does not exist yet. The num
 
 ## Concepts covered
 
-This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054 and CON-060 to CON-064, which are taught where the tables above say.
+This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078 and CON-080 to CON-088, which are taught where the tables above say.
 
 ## Check your understanding
 
 1. You want to understand the pretraining loop. Which levels do you need first, and which one can you skip for now?
 2. Why can the tokenizer chapter be read before the neural network foundations chapter?
-3. Chapter 02 is not written yet. Why will it sit before chapter 04 in the reading order once it is?
+3. Why does chapter 02 sit before chapter 04 in the reading order?
 4. Which three special tokens appear in every encoded text or batch, and what is each for?
 
 <details>
 <summary>Answers</summary>
 
-1. Levels 2, 3 and 4: how a network learns, the tokenizer and the encoder (section 1). The tools chapter can wait; nothing depends on it.
-2. The tokenizer involves no neural network. It counts pairs of symbols and merges the commonest, which needs only level 1 (section 1, level 3).
+1. Levels 4, 5 and 6: how a network learns, the tokenizer and the encoder (section 1). The tools chapter can wait; nothing depends on it.
+2. The tokenizer involves no neural network. It counts pairs of symbols and merges the commonest, which needs only level 1 (section 1, level 5).
 3. It teaches a linear model trained with a loss, which is the simplest case of everything chapter 04 explains for a deep network (section 2).
 4. `[CLS]` starts every text, `[SEP]` ends it, and `[PAD]` fills shorter texts up to the length of the longest in a batch (section 4, and chapter 05, CON-024).
 
