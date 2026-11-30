@@ -29,7 +29,7 @@ arrive. No real training run has finished yet, so chapters 08, 09 and
 | 06 | [The transformer encoder](06-the-transformer-encoder.md) | Embeddings, attention worked by hand, heads, the mask, residuals, normalisation, pooling, the masked token head, and a parameter count that adds up |
 | 07 | [Pretraining](07-pretraining.md) | The masked language model, the pinned datasets, keeping test text out of the corpus, the corpus on disk, deterministic batches, masking, exact resume, the speed benchmark, the linear probe, and the second method: replaced token detection, how its guesses are sampled, how a detector is measured, and running it on Colab |
 | 08 | [Joint training and the hybrid](08-joint-training-and-the-hybrid.md) | Training sentiment, emotion and similarity in one encoder at once, the contrastive loss, balanced batches and keeping the best weights, blending the encoder with the baseline, and what is not yet known |
-| 09 | [Benchmarks and calibration](09-benchmarks-and-calibration.md) | How every published number is tied to a measurement, behaviour checks with minimal pairs, what the baseline got on them and why negation is its weak spot, tests that pin down current behaviour. Calibration is not built yet |
+| 09 | [Benchmarks and calibration](09-benchmarks-and-calibration.md) | How every published number is tied to a measurement, behaviour checks with minimal pairs, what the baseline got on them and why negation is its weak spot, tests that pin down current behaviour, calibration with one temperature and what it did and did not fix, marking unsure rows for review |
 | 10 | [Export and the runtime](10-export-and-the-runtime.md) | ONNX, quantisation and the gate that decides on it, the manifest with hashes, running the encoder without PyTorch and falling back when it cannot run, batching by length |
 | 11 | [The web demo](11-the-web-demo.md) | Background jobs and polling, one worker and a short queue, upload limits that cannot be lied to, keeping nothing, the sandboxed report, the container image |
 | 12 | [Tech stack and working rules](12-tech-stack-and-working-rules.md) | uv and the hashed lock file, supply chain care, the src layout and dependency groups, the CI jobs, ruff, mypy and pytest, every tool in use and why |
@@ -75,4 +75,4 @@ folder lives in the separate `Project-teacher` repository, under
 describes. Paths in the chapters are relative to the code repository's
 root. The build plan is [PLAN.md](../../PLAN.md).
 
-<!-- learn: verified-commit=4a142e0 date=2026-11-30 -->
+<!-- learn: verified-commit=32e823c date=2026-11-30 -->

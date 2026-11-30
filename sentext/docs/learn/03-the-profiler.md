@@ -58,7 +58,7 @@ in between
     the report: counts, themes, keywords, sentiment by month
 
 second pass
-    every row written back with seven new columns           writers.py
+    every row written back with eight new columns           writers.py
     the report as JSON and as one HTML file                 report.py
 ```
 
@@ -435,8 +435,6 @@ The commands at this commit:
 ## Where the docs and the code differ
 
 > **Docs and code differ.** `PLAN.md` (section 4) lists text folders as an input and JSONL as an output. The code reads CSV and JSONL and writes CSV only.
-
-> **Docs and code differ.** `PLAN.md` (section 5) has a `needs_review` flag for rows the model is unsure about. It does not exist. The confidence is written out as a column and nothing acts on it.
 
 > **Docs and code differ.** `PLAN.md` (section 5) describes a tone profile of positivity, intensity and politeness. Only positivity exists, and it is derived from sentiment, not separately trained or checked against human ratings yet.
 

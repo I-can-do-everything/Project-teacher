@@ -190,7 +190,7 @@ Fitting the weights so that the right answer gets a high probability on labelled
 
 ### 5.2 Why it matters here
 
-Every row in the output file gets `sx_sentiment` and `sx_sentiment_confidence` from this. The confidence is the largest of the three probabilities.
+Every row in the output file gets `sx_sentiment` and `sx_sentiment_confidence` from this. The confidence is the largest of the three probabilities. The division by `sentiment_temperature` (1.641 in the shipped model) is a correction fitted after training so that the confidence means what it says; it never changes which label wins. [Chapter 09](09-benchmarks-and-calibration.md) (CON-125) explains it.
 
 ### 5.3 How this project does it
 
@@ -202,7 +202,10 @@ At run time, `src/sentext/baseline.py`, method `BaselineAnalyzer.predict_rows`:
         embedding = project(rows, self.embedding_weights)
         lengths = np.linalg.norm(embedding, axis=1, keepdims=True)
         return Predictions(
-            sentiment=_softmax(project(rows, self.sentiment_weights) + self.sentiment_bias),
+            sentiment=_softmax(
+                (project(rows, self.sentiment_weights) + self.sentiment_bias)
+                / self.sentiment_temperature
+            ),
             emotion=_sigmoid(project(rows, self.emotion_weights) + self.emotion_bias),
             # A text with no known words has an all zero vector; leave it at zero.
             embedding=embedding / np.maximum(lengths, 1e-9),
@@ -321,7 +324,7 @@ def in_calibration_split(text: str) -> bool:
 
 `fingerprint` is the 64 bit hash from [chapter 07](07-pretraining.md) (CON-042). Taking it modulo 20 puts one text in twenty in the calibration split, and because the hash depends only on the text, every model and every run sets aside the same ones. `training/baselines.py` removes them with `without_calibration` before fitting anything, and `training/joint.py` does the same for the encoder.
 
-The calibration split is set aside but not used yet. Nothing in the repository tunes confidence scores so far.
+The calibration split is used by `training/calibrate.py`, which fits the sentiment temperature on its 9,348 texts ([chapter 09](09-benchmarks-and-calibration.md), CON-125).
 
 ### 7.4 What goes wrong without it
 
@@ -395,7 +398,7 @@ The model file ships inside a package that strangers install.
 
 ### 10.3 How this project does it
 
-Two files in `src/sentext/assets/models/`: `baseline.npz` (seven arrays) and `baseline_vocab.txt` (one term per line, the line number is the slot).
+Two files in `src/sentext/assets/models/`: `baseline.npz` (eight arrays, the eighth being the single number `sentiment_temperature` added by calibration) and `baseline_vocab.txt` (one term per line, the line number is the slot).
 
 `src/sentext/baseline.py`, method `BaselineAnalyzer.load`:
 

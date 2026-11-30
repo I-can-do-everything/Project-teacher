@@ -188,7 +188,7 @@ Needs first: Level 3 only. Escaping (CON-087) and the split between user mistake
 
 Chapter: [09. Benchmarks and calibration](09-benchmarks-and-calibration.md).
 
-Needs first: Level 2 only, for what exists today: the baseline's features (CON-071) and its scores (CON-076). It can be read straight after chapter 02. The rows the tables will gain come from Level 8 (CON-094).
+Needs first: Level 2 only, for what exists today: the baseline's features (CON-071), softmax (CON-073), the calibration split (CON-075) and the scores (CON-076). It can be read straight after chapter 02. The rows the tables will gain come from Level 8 (CON-094).
 
 | ID | Concept | Where |
 |---|---|---|
@@ -196,6 +196,9 @@ Needs first: Level 2 only, for what exists today: the baseline's features (CON-0
 | CON-121 | Behaviour checks | [09, section 3](09-benchmarks-and-calibration.md#3-behaviour-checks-con-121) |
 | CON-122 | What the baseline got | [09, section 4](09-benchmarks-and-calibration.md#4-what-the-baseline-got-con-122) |
 | CON-123 | Pinning down what a model does today | [09, section 5](09-benchmarks-and-calibration.md#5-pinning-down-what-a-model-does-today-con-123) |
+| CON-124 | Calibration: can a confidence be believed? | [09, section 6](09-benchmarks-and-calibration.md#6-calibration-can-a-confidence-be-believed-con-124) |
+| CON-125 | One number that corrects it: temperature | [09, section 7](09-benchmarks-and-calibration.md#7-one-number-that-corrects-it-temperature-con-125) |
+| CON-126 | Marking rows for a person to look at | [09, section 8](09-benchmarks-and-calibration.md#8-marking-rows-for-a-person-to-look-at-con-126) |
 
 ### Alongside: the tools the project is built with
 
@@ -218,7 +221,7 @@ Every chapter now has text. What is still to be added to existing chapters, once
 | Chapter | What it will gain | Waits for |
 |---|---|---|
 | 08 | Real scores for the encoder and the hybrid, in place of the smoke run | The joint training runs |
-| 09 | Calibration, results over several seeds, the behaviour checks on the encoder | Calibration being built, and the same runs |
+| 09 | Results over several seeds, the behaviour checks and calibration on the encoder blend | The same runs |
 | 10 | The gate's decision on a real model, and speed on longer texts | The export of the winning model |
 | 11 | The hosted demo and what the free host can carry | Deployment |
 
@@ -314,6 +317,9 @@ Every chapter now has text. What is still to be added to existing chapters, once
 | CON-121 | Behaviour checks | [09, section 3](09-benchmarks-and-calibration.md#3-behaviour-checks-con-121) |
 | CON-122 | What the baseline got | [09, section 4](09-benchmarks-and-calibration.md#4-what-the-baseline-got-con-122) |
 | CON-123 | Pinning down what a model does today | [09, section 5](09-benchmarks-and-calibration.md#5-pinning-down-what-a-model-does-today-con-123) |
+| CON-124 | Calibration: can a confidence be believed? | [09, section 6](09-benchmarks-and-calibration.md#6-calibration-can-a-confidence-be-believed-con-124) |
+| CON-125 | One number that corrects it: temperature | [09, section 7](09-benchmarks-and-calibration.md#7-one-number-that-corrects-it-temperature-con-125) |
+| CON-126 | Marking rows for a person to look at | [09, section 8](09-benchmarks-and-calibration.md#8-marking-rows-for-a-person-to-look-at-con-126) |
 
 ## 4. Glossary
 
@@ -322,7 +328,8 @@ Every chapter now has text. What is still to be added to existing chapters, once
 | AdamW | The optimizer used for pretraining: Adam with weight decay applied separately from the gradient. [Chapter 04](04-neural-network-foundations.md), CON-013 |
 | B, T, H | Batch size, number of tokens in the longest text of the batch, hidden size. The shape letters used in `training/encoder.py`. [Chapter 04](04-neural-network-foundations.md), CON-010 |
 | BPE | Byte pair encoding, the method the tokenizer uses to split words into pieces. [Chapter 05](05-the-tokenizer.md), CON-021 |
-| Calibration | Whether a model's stated confidence matches how often it is right. Planned, not built. [Chapter 09](09-benchmarks-and-calibration.md), section 6 |
+| Calibration | Whether a model's stated confidence matches how often it is right. [Chapter 09](09-benchmarks-and-calibration.md), CON-124 |
+| ECE | Expected calibration error: the average gap between confidence and accuracy. [Chapter 09](09-benchmarks-and-calibration.md), CON-124 |
 | CI | Continuous integration: the checks that run on every push. [Chapter 12](12-tech-stack-and-working-rules.md), CON-053 |
 | `[CLS]` | The token put at the start of every text. Id 2. [Chapter 05](05-the-tokenizer.md), CON-024 |
 | CPU, GPU | The general processor and the graphics processor. Training is much faster on a GPU |
@@ -340,6 +347,7 @@ Every chapter now has text. What is still to be added to existing chapters, once
 | `[PAD]` | The filler token that brings every text in a batch to the same length. Id 0. [Chapter 04](04-neural-network-foundations.md), CON-016 |
 | Quantisation | Storing weights as 8 bit whole numbers in place of 32 bit decimals, for a file a quarter of the size. [Chapter 10](10-export-and-the-runtime.md), CON-101 |
 | `[SEP]` | The token put at the end of every text, and after every document in the corpus. Id 3. [Chapter 07](07-pretraining.md), CON-043 |
+| Temperature | One number the scores are divided by before the softmax, fitted after training to make confidence honest. [Chapter 09](09-benchmarks-and-calibration.md), CON-125 |
 | TF-IDF | A way of scoring how characteristic a word is of a text. [Chapter 02](02-text-as-data-and-the-baseline-models.md), CON-071 |
 | `[UNK]` | The token for anything the tokenizer cannot represent. Id 1. [Chapter 05](05-the-tokenizer.md), CON-025 |
 | uv | The tool that manages the Python environment and the lock file. [Chapter 12](12-tech-stack-and-working-rules.md), CON-050 |
@@ -348,7 +356,7 @@ Every chapter now has text. What is still to be added to existing chapters, once
 
 ## Concepts covered
 
-This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078, CON-080 to CON-088, CON-090 to CON-094, CON-100 to CON-104, CON-110 to CON-115 and CON-120 to CON-123, which are taught where the tables above say.
+This chapter teaches no new concept. It indexes CON-001 to CON-003, CON-010 to CON-019, CON-020 to CON-026, CON-030 to CON-039, CON-040 to CON-049, CON-050 to CON-054, CON-060 to CON-064, CON-070 to CON-078, CON-080 to CON-088, CON-090 to CON-094, CON-100 to CON-104, CON-110 to CON-115 and CON-120 to CON-126, which are taught where the tables above say.
 
 ## Check your understanding
 

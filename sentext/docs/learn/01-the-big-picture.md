@@ -33,11 +33,12 @@ The package is called `sentext`. Its goal is a tool that reads a file of texts (
 | Readers, writers, pipeline, command line | Built ([chapter 03](03-the-profiler.md)) | `src/sentext/readers.py`, `writers.py`, `pipeline.py`, `cli.py` |
 | TF-IDF baseline models | Built and trained; scores in `benchmarks/results.json` ([chapter 02](02-text-as-data-and-the-baseline-models.md)) | `src/sentext/tfidf.py`, `baseline.py`, `training/baselines.py` |
 | Quality checks, keywords, themes, trends, HTML report | Built ([chapter 03](03-the-profiler.md)) | `src/sentext/quality.py`, `keywords.py`, `themes.py`, `report.py` |
-| Web demo | Built, not hosted. Not taught yet | `src/sentext/web.py`, `jobs.py`, `Dockerfile` |
-| Joint training | Built and smoke tested on a CPU, no real run yet. Not taught yet | `training/joint.py` |
-| Tone scores beyond positivity, calibration | Planned, not built | |
-| Export to ONNX, quantisation, the runtime that runs the encoder | Built and proved on a smoke model. Not taught yet | `training/export.py`, `src/sentext/encoder.py` |
-| The benchmark table | Planned, not built | |
+| Web demo | Built, not hosted ([chapter 11](11-the-web-demo.md)) | `src/sentext/web.py`, `jobs.py`, `Dockerfile` |
+| Joint training | Built and smoke tested on a CPU, no real run yet ([chapter 08](08-joint-training-and-the-hybrid.md)) | `training/joint.py` |
+| Calibrated sentiment confidence and the `needs_review` column | Built for the baseline's sentiment ([chapter 09](09-benchmarks-and-calibration.md)) | `training/calibrate.py`, `src/sentext/pipeline.py` |
+| Tone scores beyond positivity | Planned, not built | |
+| Export to ONNX, quantisation, the runtime that runs the encoder | Built and proved on a smoke model ([chapter 10](10-export-and-the-runtime.md)) | `training/export.py`, `src/sentext/encoder.py` |
+| The benchmark tables and behaviour checks | Built, with baseline numbers only ([chapter 09](09-benchmarks-and-calibration.md)) | `benchmarks/table.py`, `benchmarks/behaviour.py` |
 
 No trained encoder weights are in the repository. The folder `runs/`, where checkpoints go, is ignored by git (see `.gitignore`).
 

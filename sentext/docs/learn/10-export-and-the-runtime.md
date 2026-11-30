@@ -167,6 +167,8 @@ There are three settings, chosen with `--backend`:
 
 The pipeline always loads the baseline, because its TF-IDF rows also drive keywords and themes ([chapter 03](03-the-profiler.md)). When an encoder is in use, each batch's baseline probabilities are passed to `EncoderAnalyzer.blend`, which mixes in the encoder's by the shares from the manifest ([chapter 08](08-joint-training-and-the-hybrid.md), CON-093).
 
+The same choice is available outside the pipeline. `ShippedModels` in `src/sentext/encoder.py` loads the baseline and, by the same rules, the encoder, and answers for a handful of texts with the blend. `sentext text` uses it, as do the behaviour checks in [chapter 09](09-benchmarks-and-calibration.md) (CON-121).
+
 At this commit no trained encoder is in the repository, so `sentext info` reports `encoder   not in use (no trained encoder is installed)` and every result comes from the baseline.
 
 ### 5.4 What goes wrong without it

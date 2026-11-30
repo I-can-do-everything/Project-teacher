@@ -8,7 +8,7 @@ the training runs are what the whole schedule waits on, so sections 1 to
 Tick a box by changing `[ ]` to `[x]`. Every command is also in
 `RUNBOOK.md` in the code repository, with more explanation.
 
-Last updated: Monday 30 November 2026, 19:30.
+Last updated: Monday 30 November 2026, 20:10.
 
 ## 0. Optional: see what works already (5 minutes)
 
@@ -83,7 +83,9 @@ error and carry on with the Mac run, which does not depend on it.
 ## 7. Wednesday 2 December: joint training
 
 The code for this is in the repository now (`RUNBOOK.md`, section 7).
-Start with `git pull` in the SenText folder so the Mac has it.
+Start with `git pull` in the SenText folder so the Mac has it. This
+matters: the baseline model file changed on Monday evening (its
+confidence is now calibrated) and joint training blends with it.
 
 - [ ] 09:00: stop the Mac run if it has not finished (Ctrl-C; it saves on the way out)
 - [ ] Joint training on the Mac's checkpoint, about two hours on the CPU (an estimate from the measured speed, not timed): `caffeinate -i uv run python -m training.joint --checkpoint runs/mlm/last.pt --name mlm`
@@ -106,7 +108,8 @@ The code for this is in the repository too (`RUNBOOK.md`, section 8).
 - [ ] Export it (replace `mlm` with the winner's name): `uv run python -m training.export runs/joint/mlm/model.pt`
 - [ ] It prints the scores of the 32 bit and the 8 bit version and which one it kept. Send those lines
 - [ ] Check the tool uses it: `uv run sentext info` should show the encoder, and `uv run sentext profile src/sentext/assets/sample.csv -o out/` should say `models: encoder (...)`
-- [ ] Refresh the README table: `uv run python -m benchmarks.table --write`
+- [ ] Put the behaviour checks to the new model: `uv run python -m benchmarks.behaviour --backend encoder --write`. Send what it prints: negation is the line to watch (the baseline gets 8 of 14)
+- [ ] Refresh the README tables: `uv run python -m benchmarks.table --write`
 - [ ] Commit the model and the numbers: `git add benchmarks README.md src/sentext/assets/models && git commit -m "Add training results and the exported encoder" && git push`
 
 ## 9. Friday 4 December
