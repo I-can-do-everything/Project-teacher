@@ -396,7 +396,7 @@ The full set, from the code:
 | `bars_minute` | `security_id`, `ts` | Bar end |
 | `quotes` | `security_id`, `ts` | Sampled quotes for limit pricing, staleness and the spread model |
 | `corp_actions` | `security_id`, `ex_date`, `type` | Backfilled rows knowable from the ex-date session open |
-| `news` | `article_id`, `version` | `created_at`, `updated_at` when later, or `received_at` live |
+| `news` | `article_id` | `created_at`, `updated_at` when later, or `received_at` live |
 | `filings` | `cik`, `accession` | Acceptance time; `usable_from` is the next XNYS open after it |
 | `fundamentals` | `cik`, `accession`, `tag` | Same as its filing; a later, different value is a restatement version |
 | `shares_outstanding` | `security_id`, `accession` | Cover-page shares outstanding per filing |
@@ -406,7 +406,7 @@ The full set, from the code:
 
 `SOURCE_TABLES` is the tuple of these names. `schema_for(name)` raises `SchemaError("unknown table ...")` for anything else, so a typo in a table name fails at write time instead of silently creating a folder. The plan's table of source tables and the code agree on every key; the columns match closely (the news source column is `news_source`, because `source` is already a common column).
 
-One observation on `news`: its key includes `version`, which is also a common column. Because the window function partitions by the key, each article version is its own key and `asof` returns every version knowable before t, not one row per article. That matches the plan's wish to keep every version seen, but a consumer wanting "the latest text of article X at t" has to pick it.
+One note on `news`: its key is `article_id` alone, so an edited article's versions share a key and `asof` returns the latest edit knowable before t, one row per article, while `all_versions` still holds every edit. The key used to include `version`, which made `asof` return every edit; that was BUG-005 in [chapter 05](05-bugs-and-known-gaps.md), fixed in commit f5184b4 and proved by `test_news_versions_share_a_key_so_asof_returns_the_latest_edit`.
 
 **What goes wrong without it.** Without one registry, each ingest task would invent its own columns and the as-of query could not be generic. A table missing from the registry cannot be written at all, which is the safe failure.
 
@@ -461,7 +461,7 @@ The import contract `features-read-only-through-the-store` in `.importlinter` fo
 
 > **Docs and code differ.** The build plan says ties are broken by `version`; the store's own docstring once said `version` then `ingested_at`. The code (`src/ht/store/asof.py`) now adds a third tie-breaker, `hash(r)`, after the property test found a case the first two could not settle. The three-step order is what runs.
 
-Observations, not conflicts: `asof` on `news` returns every knowable version rather than one per article, because `version` is in that table's key (section 13); `delisted_at` is inclusive while `valid_to` is exclusive (section 9); the `usable_from` lag is a column, not yet an enforced rule (section 12).
+Observations, not conflicts: `delisted_at` is inclusive while `valid_to` is exclusive (section 9); the `usable_from` lag is a column, not yet an enforced rule (section 12).
 
 ---
 

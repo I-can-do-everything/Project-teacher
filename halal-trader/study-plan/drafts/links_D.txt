@@ -1,0 +1,116 @@
+OK 200 https://arxiv.org/abs/1603.02754 :: [1603.02754] XGBoost: A Scalable Tree Boosting System
+OK 200 https://arxiv.org/abs/1609.02907 :: [1609.02907] Semi-Supervised Classification with Graph Convolutional Networks
+OK 200 https://arxiv.org/abs/1705.07874 :: [1705.07874] A Unified Approach to Interpreting Model Predictions
+OK 200 https://arxiv.org/abs/1706.03762 :: [1706.03762] Attention Is All You Need
+OK 200 https://arxiv.org/abs/1707.06347 :: [1707.06347] Proximal Policy Optimization Algorithms
+OK 200 https://arxiv.org/abs/1801.01290 :: [1801.01290] Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor
+OK 200 https://arxiv.org/abs/1802.03888 :: [1802.03888] Consistent Individualized Feature Attribution for Tree Ensembles
+OK 200 https://arxiv.org/abs/1810.04805 :: [1810.04805] BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding
+OK 200 https://arxiv.org/abs/1908.10063 :: [1908.10063] FinBERT: Financial Sentiment Analysis with Pre-trained Language Models
+OK 200 https://arxiv.org/abs/1912.09363 :: [1912.09363] Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting
+OK 200 https://cs229.stanford.edu/main_notes.pdf :: (PDF, 5230 KB)
+OK 200 https://d2l.ai/ :: Dive into Deep Learning
+OK 200 https://d2l.ai/chapter_attention-mechanisms-and-transformers/index.html :: 10  Attention – Dive into Deep Learning  [redirected to https://d2l.ai/chapter_attention/index.html]
+OK 200 https://distill.pub/2021/gnn-intro/ :: A Gentle Introduction to Graph Neural Networks
+OK 200 https://hastie.su.domains/ElemStatLearn/ :: Making sure you're not a bot!
+OK 200 https://hastie.su.domains/ISLP/ISLP_website.pdf :: Making sure you're not a bot!
+OK 200 https://hmmlearn.readthedocs.io/en/latest/ :: hmmlearn — hmmlearn 0.3.3.post1+ge01a10e documentation
+OK 200 https://hmmlearn.readthedocs.io/en/latest/api.html :: API Reference — hmmlearn 0.3.3.post1+ge01a10e documentation
+OK 200 https://hmmlearn.readthedocs.io/en/latest/tutorial.html :: Tutorial — hmmlearn 0.3.3.post1+ge01a10e documentation
+OK 200 https://huggingface.co/ProsusAI/finbert :: ProsusAI/finbert · Hugging Face
+OK 200 https://huggingface.co/docs/hub/model-cards :: Model Cards · Hugging Face
+OK 200 https://huggingface.co/docs/hub/models-downloading :: Downloading models · Hugging Face
+OK 200 https://huggingface.co/docs/hub/sentence-transformers :: Using Sentence Transformers at Hugging Face · Hugging Face
+OK 200 https://huggingface.co/docs/transformers/main_classes/pipelines :: Pipelines · Hugging Face
+OK 200 https://huggingface.co/docs/transformers/tasks/sequence_classification :: Text classification · Hugging Face
+OK 200 https://huggingface.co/dslim/bert-base-NER :: dslim/bert-base-NER · Hugging Face
+OK 200 https://huggingface.co/learn/llm-course/chapter1/1 :: Introduction · Hugging Face
+OK 200 https://huggingface.co/learn/llm-course/chapter2/4 :: Tokenizers · Hugging Face
+OK 200 https://huggingface.co/learn/llm-course/chapter7/2 :: Token classification · Hugging Face
+OK 200 https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2 :: sentence-transformers/all-MiniLM-L6-v2 · Hugging Face
+OK 200 https://json-schema.org/learn/getting-started-step-by-step :: Creating your first schema
+OK 200 https://lightgbm.readthedocs.io/en/stable/Features.html :: Features — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/Parameters-Tuning.html :: Parameters Tuning — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/Parameters.html :: Parameters — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/Python-Intro.html :: Python-package Introduction — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.Booster.html :: lightgbm.Booster — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.Dataset.html :: lightgbm.Dataset — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.LGBMRanker.html :: lightgbm.LGBMRanker — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.early_stopping.html :: lightgbm.early_stopping — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.plot_importance.html :: lightgbm.plot_importance — LightGBM 4.7.0 documentation
+OK 200 https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.train.html :: lightgbm.train — LightGBM 4.7.0 documentation
+OK 200 https://mlflow.org/docs/latest/index.html :: MLflow Documentation | MLflow AI Platform
+OK 200 https://mlflow.org/docs/latest/ml/model-registry/ :: ML Model Registry | MLflow AI Platform
+OK 200 https://mlflow.org/docs/latest/ml/tracking/ :: ML Experiment Tracking | MLflow AI Platform
+OK 200 https://mlflow.org/docs/latest/ml/tracking/quickstart/ :: MLflow Tracking Quickstart | MLflow AI Platform
+OK 200 https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.clip.html :: pandas.DataFrame.clip — pandas 3.1.2 documentation
+OK 200 https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.corr.html :: pandas.DataFrame.corr — pandas 3.1.2 documentation
+OK 200 https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.quantile.html :: pandas.DataFrame.quantile — pandas 3.1.2 documentation
+OK 200 https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rank.html :: pandas.DataFrame.rank — pandas 3.1.2 documentation
+OK 200 https://pandas.pydata.org/docs/reference/api/pandas.Series.corr.html :: pandas.Series.corr — pandas 3.1.2 documentation
+OK 200 https://pandas.pydata.org/docs/reference/api/pandas.qcut.html :: pandas.qcut — pandas 3.1.2 documentation
+OK 200 https://pandas.pydata.org/docs/user_guide/groupby.html :: Group by: split-apply-combine — pandas 3.1.2 documentation
+OK 200 https://platform.claude.com/docs/en/api/client-sdks :: SDKs, CLI, and libraries - Claude Platform Docs  [redirected to https://platform.claude.com/docs/en/cli-sdks-libraries/overview]
+OK 200 https://platform.claude.com/docs/en/api/errors :: Claude API errors - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/api/messages/create :: Create a Message - Claude API Reference
+OK 200 https://platform.claude.com/docs/en/api/overview :: API overview - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/api/rate-limits :: Rate limits - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/build-with-claude/batch-processing :: Batch processing - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/build-with-claude/prompt-caching :: Prompt caching - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices :: Prompting best practices - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/build-with-claude/structured-outputs :: Structured outputs - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/build-with-claude/token-counting :: Token counting - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/build-with-claude/working-with-messages :: Using the Messages API - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/manage-claude/api-and-data-retention :: API and data retention - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/models/fable-5-2/overview :: Claude Fable 5.2 - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/models/haiku-5-5/overview :: Claude Haiku 5.5 - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/models/overview :: Models overview - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/test-and-evaluate/develop-tests :: Define success criteria and build evaluations - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency :: Increase output consistency - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks :: Mitigate jailbreaks and prompt injections - Claude Platform Docs
+OK 200 https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations :: Reduce hallucinations - Claude Platform Docs
+OK 200 https://probml.github.io/pml-book/book1.html :: (no title)
+OK 200 https://probml.github.io/pml-book/book2.html :: (no title)
+OK 200 https://scikit-learn.org/stable/auto_examples/text/plot_document_classification_20newsgroups.html :: Classification of text documents using sparse features — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/common_pitfalls.html :: 12. Common pitfalls and recommended practices — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/calibration.html :: 1.16. Probability calibration — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/cross_validation.html :: 3.1. Cross-validation: evaluating estimator performance — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/ensemble.html :: 1.11. Ensembles: Gradient boosting, random forests, bagging, voting, stacking — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/feature_extraction.html :: 8.2. Feature extraction — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/generated/sklearn.calibration.calibration_curve.html :: calibration_curve — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.StackingRegressor.html :: StackingRegressor — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html :: Ridge — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html :: TimeSeriesSplit — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/linear_model.html :: 1.1. Linear Models — scikit-learn 1.9.1 documentation
+OK 200 https://scikit-learn.org/stable/modules/model_evaluation.html :: 3.4. Metrics and scoring: quantifying the quality of predictions — scikit-learn 1.9.1 documentation
+OK 200 https://spinningup.openai.com/en/latest/ :: Welcome to Spinning Up in Deep RL! — Spinning Up documentation
+OK 200 https://spinningup.openai.com/en/latest/algorithms/ppo.html :: Proximal Policy Optimization — Spinning Up documentation
+OK 200 https://spinningup.openai.com/en/latest/algorithms/sac.html :: Soft Actor-Critic — Spinning Up documentation
+OK 200 https://stable-baselines3.readthedocs.io/en/master/ :: Stable-Baselines3 Docs - Reliable Reinforcement Learning Implementations — Stable Baselines3 2.10.0a0 documentation
+OK 200 https://stable-baselines3.readthedocs.io/en/master/guide/custom_env.html :: Using Custom Environments — Stable Baselines3 2.10.0a0 documentation
+OK 200 https://stable-baselines3.readthedocs.io/en/master/modules/ppo.html :: PPO — Stable Baselines3 2.10.0a0 documentation
+OK 200 https://stable-baselines3.readthedocs.io/en/master/modules/sac.html :: SAC — Stable Baselines3 2.10.0a0 documentation
+OK 200 https://web.stanford.edu/class/cs224w/ :: CS224W | Home
+OK 200 https://web.stanford.edu/class/psych209/Readings/SuttonBartoIPRLBook2ndEd.pdf :: (PDF, 4058 KB)
+OK 200 https://www.deeplearningbook.org/ :: Deep Learning
+OK 200 https://www.microsoft.com/en-us/research/publication/from-ranknet-to-lambdarank-to-lambdamart-an-overview/ :: From RankNet to LambdaRank to LambdaMART: An Overview - Microsoft Research
+OK 200 https://www.microsoft.com/en-us/research/publication/lightgbm-a-highly-efficient-gradient-boosting-decision-tree/ :: LightGBM: A Highly Efficient Gradient Boosting Decision Tree - Microsoft Research
+OK 200 https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/MSR-TR-2010-82.pdf :: (PDF, 160 KB)
+OK 200 https://www.quantresearch.org/ :: Quantitative Research
+OK 200 https://www.quantresearch.org/Lectures.htm :: Marcos Lopez de Prado
+OK 200 https://www.statlearning.com/ :: An Introduction to Statistical Learning
+OK 200 https://www.youtube.com/playlist?list=PLAqhIrjkxbuWI23v9cThsA9GvCAUhRvKZ :: Neural Networks: Zero to Hero
+OK 200 https://www.youtube.com/playlist?list=PLZHQObOWTQDNU6R1_67000Dx_ZCJB-3pi :: Neural networks
+OK 200 https://www.youtube.com/playlist?list=PLoROMvodv4rNyWOpJg_Yh4NSqI4Z4vOYy :: Stanford CS229: Machine Learning I Spring 2022
+OK 200 https://www.youtube.com/playlist?list=PLoROMvodv4rOSH4v6133s9LFPRHjEmbmJ :: Stanford CS224N: Natural Language Processing with Deep Learning | Winter 2021
+OK 200 https://www.youtube.com/playlist?list=PLoROMvodv4rPP6braWoRt5UCXYZ71GZIQ :: Statistical Learning with Python
+OK 200 https://www.youtube.com/playlist?list=PLqYmG7hTraZDM-OYHWgPebj2MfCFzFObQ :: DeepMind x UCL | Introduction to Reinforcement Learning 2015
+OK 200 https://www.youtube.com/watch?v=3CC4N4z3GJc :: Gradient Boost Part 1 (of 4): Regression Main Ideas
+OK 200 https://www.youtube.com/watch?v=4jRBRDbJemM :: ROC and AUC, Clearly Explained!
+OK 200 https://www.youtube.com/watch?v=J4Wdy0Wc_xQ :: StatQuest: Random Forests Part 1 - Building, Using and Evaluating
+OK 200 https://www.youtube.com/watch?v=JAB_plj2rbA :: Stanford CS224W: Machine Learning with Graphs | 2021 | Lecture 1.1 - Why Graphs
+OK 200 https://www.youtube.com/watch?v=Q81RR3yKn30 :: Regularization Part 1: Ridge (L2) Regression
+OK 200 https://www.youtube.com/watch?v=VMj-3S1tku0 :: The spelled-out intro to neural networks and backpropagation: building micrograd
+OK 200 https://www.youtube.com/watch?v=_L39rN6gz7Y :: Decision and Classification Trees, Clearly Explained!!!
+OK 200 https://www.youtube.com/watch?v=kCc8FmEb1nY :: Let's build GPT: from scratch, in code, spelled out.
+OK 200 https://www.youtube.com/watch?v=yIYKR4sgzI8 :: StatQuest: Logistic Regression
