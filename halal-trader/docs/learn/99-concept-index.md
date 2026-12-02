@@ -1,4 +1,4 @@
-# 06. Concept index
+# 99. Concept index
 
 Every concept taught in this folder, in the order it is first taught, with the
 chapter and section that teaches it. Use it to look an idea up, or to check
@@ -72,9 +72,9 @@ of [chapter 05](05-bugs-and-known-gaps.md).
 | CON-045 | The live-mode guard, `LIVE_APPROVED` and gate sign-offs | [03, Section 15](03-configuration-clock-and-the-live-guard.md#15-the-live-mode-guard-and-live_approved-con-045) |
 | CON-046 | OpenSSH signatures verified in Python | [03, Section 16](03-configuration-clock-and-the-live-guard.md#16-the-ssh-signature-verified-in-python-con-046) |
 | CON-047 | Non-live modes refuse `ALPACA_LIVE_*` | [03, Section 17](03-configuration-clock-and-the-live-guard.md#17-non-live-modes-refuse-live-variables-con-047) |
-| CON-048 | Alerts: Telegram, Slack, `NullAlerter`, injected HTTP | [03, Section 18](03-configuration-clock-and-the-live-guard.md#18-alerts-to-the-owners-phone-con-048) |
+| CON-048 | Alerts: Telegram, Slack (the channel in use), `NullAlerter`, injected HTTP | [03, Section 18](03-configuration-clock-and-the-live-guard.md#18-alerts-to-the-owners-phone-con-048) |
 | CON-049 | The dead-man ping | [03, Section 19](03-configuration-clock-and-the-live-guard.md#19-the-dead-man-ping-con-049) |
-| CON-050 | `ht doctor` and what it checks today | [03, Section 20](03-configuration-clock-and-the-live-guard.md#20-ht-doctor-con-050) |
+| CON-050 | `ht doctor`: local checks, then one read per service; `--offline`; exit codes | [03, Section 20](03-configuration-clock-and-the-live-guard.md#20-ht-doctor-con-050) |
 
 ### Chapter 04: Tech stack and working rules
 
@@ -100,42 +100,81 @@ of [chapter 05](05-bugs-and-known-gaps.md).
 | CON-068 | Secrets and the files never committed | [04, Section 18](04-tech-stack-and-working-rules.md#18-secrets-and-the-files-that-must-never-be-committed-con-068) |
 | CON-069 | The repository as a map of what is built | [04, Section 19](04-tech-stack-and-working-rules.md#19-the-repository-as-a-map-of-what-is-built-con-069) |
 | CON-070 | How to run and test | [04, Section 20](04-tech-stack-and-working-rules.md#20-how-to-run-and-test-con-070) |
-| CON-071 | The API notes and working rule 3: dated, quoted, open items marked | [04, Section 21](04-tech-stack-and-working-rules.md#21-the-api-notes-and-working-rule-3-con-071) |
+| CON-071 | The API notes and working rule 3: dated, quoted, thirteen findings, live calls, open items marked | [04, Section 21](04-tech-stack-and-working-rules.md#21-the-api-notes-and-working-rule-3-con-071) |
+
+### Chapter 06: The broker and the service checks
+
+| ID | Concept | Where |
+| --- | --- | --- |
+| CON-072 | The `Broker` protocol: one interface for simulated, paper and live (INV-5), one `submit` (INV-6) | [06, Section 1](06-the-broker-and-the-service-checks.md#1-one-interface-for-every-broker-con-072) |
+| CON-073 | Money and quantities as `Decimal`, never `float` | [06, Section 2](06-the-broker-and-the-service-checks.md#2-money-as-decimal-never-float-con-073) |
+| CON-074 | The value types: `Account` with `AccountConfig`, `Position`, `AssetInfo`, `MarketClock`, `Fill`, `Activity` | [06, Section 3](06-the-broker-and-the-service-checks.md#3-the-value-types-con-074) |
+| CON-075 | The quote: bid, ask, `two_sided`, `mid` and `spread` | [06, Section 4](06-the-broker-and-the-service-checks.md#4-the-quote-two-sided-mid-and-spread-con-075) |
+| CON-076 | Orders with exactly one of notional and quantity; `OrderState`; `OrderStatus` mirroring the SDK's list, with `accepted`, `pending_new` and `is_open` | [06, Section 5](06-the-broker-and-the-service-checks.md#5-orders-and-their-states-con-076) |
+| CON-077 | `assert_account_safe`: margin multiplier, shorting, and why a new paper account is refused (INV-7) | [06, Section 6](06-the-broker-and-the-service-checks.md#6-account-safety-and-inv-7-con-077) |
+| CON-078 | The `SimBroker` skeleton: what it answers today, what waits for P2-08 | [06, Section 7](06-the-broker-and-the-service-checks.md#7-the-simbroker-skeleton-con-078) |
+| CON-079 | The Alpaca client with SDK clients injected through two small protocols | [06, Section 8](06-the-broker-and-the-service-checks.md#8-the-alpaca-client-and-its-injected-sdk-clients-con-079) |
+| CON-080 | `from_env` and key names chosen by mode | [06, Section 9](06-the-broker-and-the-service-checks.md#9-from_env-and-key-names-by-mode-con-080) |
+| CON-081 | Broker errors that carry only the operation and the exception type | [06, Section 10](06-the-broker-and-the-service-checks.md#10-errors-that-carry-no-cause-con-081) |
+| CON-082 | IEX quotes on the free plan and one-sided quotes | [06, Section 11](06-the-broker-and-the-service-checks.md#11-iex-quotes-and-one-sided-quotes-con-082) |
+| CON-083 | Account activities through the raw endpoint; order handling not built until P4-01 | [06, Section 12](06-the-broker-and-the-service-checks.md#12-activities-through-the-raw-endpoint-and-what-waits-for-p4-01-con-083) |
+| CON-084 | The calendar cross-check against the broker (A1) | [06, Section 13](06-the-broker-and-the-service-checks.md#13-the-calendar-cross-check-con-084) |
+| CON-085 | The clock-skew limit of 2 seconds, measured against the midpoint of the read | [06, Section 14](06-the-broker-and-the-service-checks.md#14-the-clock-skew-limit-of-2-seconds-con-085) |
+| CON-086 | Reachability checks: one read per service, `ok`, `warn`, `FAIL`, never raise ("not reachable" or "unexpected answer") | [06, Section 15](06-the-broker-and-the-service-checks.md#15-reachability-checks-that-never-raise-con-086) |
+| CON-087 | How `ht doctor` uses the checks: `--offline`, skipped services, an unsafe account as a warning until P4-01 | [06, Section 16](06-the-broker-and-the-service-checks.md#16-how-ht-doctor-uses-the-checks-con-087) |
+| CON-088 | Tests marked `paper` and `make test-paper` | [06, Section 17](06-the-broker-and-the-service-checks.md#17-tests-marked-paper-and-make-test-paper-con-088) |
+| CON-089 | What the probe orders on the paper account taught us (2026-12-02) | [06, Section 18](06-the-broker-and-the-service-checks.md#18-what-the-paper-account-taught-us-con-089) |
 
 ## 2. Glossary
 
 | Term | Meaning |
 | --- | --- |
 | AAOIFI | Accounting and Auditing Organization for Islamic Financial Institutions. Its Shariah Standard 21 is the screening standard the project uses (chapter 01, CON-002). |
-| ADR | Architecture decision record: a short file in `docs/adr/` recording a decision the build plan left open (chapter 04, CON-064). |
+| ADR | Architecture decision record: a short file in `docs/adr/` recording a decision the build plan left open (chapter 04, CON-064). ADR-0004 covers the broker (chapter 06). |
 | ADV | Average daily dollar volume, the liquidity measure in the universe filter (planned, chapter 01). |
+| Alpaca | The broker whose paper account the system reads today, through its SDK `alpaca-py` (chapter 06, CON-079). |
 | API | Application programming interface: the way one program talks to another, such as the broker's or the SEC's web services. |
-| API notes | `docs/API_NOTES.md`: the dated, quoted record of what each external service's documentation says, written before any client is coded (chapter 04, CON-071). |
+| API notes | `docs/API_NOTES.md`: the dated, quoted record of what each external service's documentation says and what live calls returned, written before any client is coded (chapter 04, CON-071). |
 | as-of read | A read that returns, for each key, the latest version knowable strictly before a given moment (chapter 02, CON-021). |
+| ask, bid | The lowest price a seller will accept and the highest a buyer offers; together they are a quote (chapter 06, CON-075). |
+| CAT fee | A regulatory fee the broker deducts on purchases as well as on sales; the plan's cost model had it on sells only (chapter 04, CON-071). |
 | CIK | Central Index Key, the SEC's permanent number for a filer; the basis of `security_id` (chapter 03, CON-041). |
 | CLI | Command-line interface; here the `ht` command (chapter 03, CON-050). |
+| Decimal | Python's exact decimal number type, used for every money amount and share quantity at the broker (chapter 06, CON-073). |
 | DuckDB | An in-process SQL database used to query the Parquet files (chapter 02, CON-021; chapter 04, CON-054). |
 | ed25519 | A modern elliptic-curve signature scheme; the only SSH key type the live guard accepts (chapter 03, CON-046). |
-| EDGAR | The SEC's filing system, the source of fundamentals (planned, chapter 02, CON-028). |
+| EDGAR | The SEC's filing system, the source of fundamentals (planned, chapter 02, CON-028); `ht doctor` already checks that it answers (chapter 06, CON-086). |
 | ETF | Exchange-traded fund: a listed fund holding a basket of securities; the portfolio's core (chapter 01, CON-002). |
-| FRED | Federal Reserve Economic Data, the source of macro series (planned, chapter 02, CON-028). |
+| FinBERT | A frozen finance-sentiment language model planned for scoring news; its history plan is on hold (chapter 05, GAP-009). |
+| fractionable | Said of a security the broker sells in pieces smaller than one share; MNZL is not (chapter 06, CON-074, CON-089). |
+| FRED | Federal Reserve Economic Data, the source of macro series (planned, chapter 02, CON-028); `ht doctor` already checks that it answers (chapter 06, CON-086). |
 | Gate | A pre-registered checkpoint between phases that only the owner signs (chapter 01, CON-014; chapter 04, CON-065). |
 | hypothesis | A Python library that generates test inputs to find counterexamples to a stated property (chapter 04, CON-056). |
 | IC | Information coefficient: the rank correlation between predicted and realised returns (planned, chapter 01, CON-014). |
+| IEX | One US stock exchange, a single venue; the free data plan gives real-time quotes from IEX only, so a quote can be wide or one-sided (chapter 06, CON-082). |
 | INV-n | One of the eight invariants of the build plan (chapter 01, CON-005 to CON-013). |
 | known_at | The UTC moment a row's fact first became knowable (chapter 02, CON-017). |
 | LLM | Large language model; here Claude, called only through `llm/` (chapter 01, CON-006, CON-008). |
+| margin multiplier | How many dollars of buying power the broker gives per dollar of equity; anything above 1 is borrowing and is refused (chapter 06, CON-077). |
+| mid, spread | The midpoint between bid and ask, and the gap between them as a fraction of the midpoint (chapter 06, CON-075). |
 | mypy | A static type checker for Python, run in strict mode (chapter 04, CON-058). |
+| notional | An order size given in dollars instead of shares (chapter 06, CON-076). |
+| paper account | A broker account with simulated cash and real market prices; also the label (`paper`) on tests that read it (chapter 06, CON-088). |
 | Parquet | A columnar file format; every store table is Parquet files (chapter 02, CON-022). |
 | PIT | Point-in-time (chapter 02, CON-017). |
 | pydantic | A validation library; every config block and `LIVE_APPROVED` are pydantic models (chapter 03, CON-033). |
 | ruff | A fast Python linter and formatter (chapter 04, CON-057). |
+| SDK | Software development kit: a library a service publishes for calling it; here `alpaca-py` (chapter 06, CON-079). |
 | SEC | The United States Securities and Exchange Commission. |
 | SIC | Standard Industrial Classification code, used in the business screen (chapter 01, CON-002). |
 | SIP | Securities Information Processor, the consolidated US market data feed (chapter 02, CON-028). |
-| SPUS, HLAL, MNZL | Tickers of US-listed halal ETFs; SPUS is the gate benchmark (chapter 01, CON-003). |
+| short selling | Selling shares one does not own, borrowed from the broker; forbidden by INV-7 (chapter 06, CON-077). |
+| SimBroker | The simulated broker used by tests and, later, the backtester (chapter 06, CON-078). |
+| skew (clock) | The difference between our clock and the broker's, measured against the midpoint of the read; the limit is 2 seconds (chapter 06, CON-085). |
+| SPUS, HLAL, MNZL | Tickers of US-listed halal ETFs; SPUS is the gate benchmark; MNZL cannot be bought in fractions (chapter 01, CON-003; chapter 06, CON-089). |
 | sshsig | The OpenSSH signature file format produced by `ssh-keygen -Y sign` (chapter 03, CON-046). |
 | TBD-<who> | A config placeholder naming who or what sets the value (chapter 03, CON-034). |
+| time in force | How long an order stays alive: `day` until today's close, `gtc` until cancelled; fractional orders must be `day` (chapter 06, CON-089). |
 | UTC | Coordinated Universal Time; every stored timestamp is UTC (chapter 02, CON-020). |
 | uv | A Python package and environment manager with a lockfile (chapter 04, CON-052). |
 | XNYS | The ISO market identifier for the New York Stock Exchange, used for the session calendar (chapter 03, CON-043). |
@@ -143,4 +182,4 @@ of [chapter 05](05-bugs-and-known-gaps.md).
 
 ## Concepts covered
 
-This chapter teaches no new concept; it indexes CON-001 to CON-071.
+This chapter teaches no new concept; it indexes CON-001 to CON-089.

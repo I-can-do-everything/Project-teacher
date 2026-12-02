@@ -72,7 +72,7 @@ shariah:
   max_impermissible_income_to_total_income: 0.05
 ```
 
-Three ratios and one standard name. The 30%, 30% and 5% ceilings come from the build plan's reading of AAOIFI Shariah Standard 21. Task P0-06 tried to confirm them against the standard text on 2026-11-29 and could not: the build plan's source link returns HTTP 404 (`docs/API_NOTES.md`, status table), so they stay "from the build plan, not verified" until the owner supplies a copy of the standard (GAP-008 in [chapter 05](05-bugs-and-known-gaps.md)). The next line of the block, `market_cap_basis`, was `TBD-by-owner` in the plan and is now `avg_36m` (a 36-month trailing average), set provisionally on the owner's behalf as decision D-02 in `docs/decisions-taken-for-the-owner.md`. The ETF allow-list, with each fund's sleeve, fee, inception date and the index it tracks (all confirmed against the fund pages on 2026-11-29, `docs/API_NOTES.md`), is in `config/universe.yaml` with `owner_approved: false` until the owner reviews it (D-11), and the prohibited-business list (SEC SIC codes and keywords) is further down the same file. The code that applies these rules, the `halal/` package, is a docstring today and is built in Phase 1 (task P1-09).
+Three ratios and one standard name. The 30%, 30% and 5% ceilings come from the build plan's reading of AAOIFI Shariah Standard 21. Task P0-06 tried to confirm them against the standard text on 2026-11-29 and could not: the build plan's source link returns HTTP 404 (`docs/API_NOTES.md`, status table), so they stay "from the build plan, not verified" until the owner supplies a copy of the standard (GAP-008 in [chapter 05](05-bugs-and-known-gaps.md)). The next line of the block, `market_cap_basis`, was `TBD-by-owner` in the plan and is now `avg_36m` (a 36-month trailing average): decision D-02 in `docs/decisions-taken-for-the-owner.md`, taken on 2026-11-29 while the owner was away and approved by him on 2026-12-02. The ETF allow-list, with each fund's sleeve, fee, inception date and the index it tracks (all confirmed against the fund pages on 2026-11-29, `docs/API_NOTES.md`), is in `config/universe.yaml`, and the prohibited-business list (SEC SIC codes and keywords) is further down the same file. The file carries `owner_approved: true` since the owner approved both lists on 2026-12-02 (D-11 and the review section of the decisions file); that one flag covers both. The code that applies these rules, the `halal/` package, is a docstring today and is built in Phase 1 (task P1-09).
 
 Two rules of the screen are worth knowing now because they shape the whole decision flow. A buy needs a fresh `compliant` verdict. A sell is always allowed: a holding that turns non-compliant is sold at the next rebalance, and a vendor outage (verdict `unknown`) blocks buys but never forces a fire sale.
 
@@ -106,7 +106,7 @@ benchmark:                       # owner decision
   pre_inception: proxy           # cap-weighted halal universe net of SPUS fee, checked per ADR
 ```
 
-SPUS (an ETF tracking the S&P 500 Shariah index) is the gate benchmark because it has the longest usable history. HLAL is reported beside it. MNZL is the broadest and cheapest fund but launched in November 2025, so it appears only in live reports. Before SPUS existed, a proxy (our own halal universe, cap-weighted, net of SPUS's fee) stands in, and the plan requires the proxy to track SPUS and HLAL within 1% a year where they overlap or be rejected by ADR. The inception dates and fees were confirmed against the fund pages on 2026-11-29 (`docs/API_NOTES.md`, ETF core): every value in `config/universe.yaml` matched. The benchmark series itself is computed by `labels/` (task P2-03 onward); today `labels/` is a docstring.
+SPUS (an ETF tracking the S&P 500 Shariah index) is the gate benchmark because it has the longest usable history. HLAL is reported beside it. MNZL is the broadest and cheapest fund but launched in November 2025, so it appears only in live reports. It is also the one fund on the allow-list that the broker does not sell in fractions of a share (`docs/API_NOTES.md`, finding 10, measured on 2026-12-02), so the $10 micro profile cannot hold it and uses SPUS or HLAL for its US core; a benchmark only has to be compared with, not held ([chapter 06](06-the-broker-and-the-service-checks.md), section 18). Before SPUS existed, a proxy (our own halal universe, cap-weighted, net of SPUS's fee) stands in, and the plan requires the proxy to track SPUS and HLAL within 1% a year where they overlap or be rejected by ADR. The inception dates and fees were confirmed against the fund pages on 2026-11-29 (`docs/API_NOTES.md`, ETF core): every value in `config/universe.yaml` matched. The benchmark series itself is computed by `labels/` (task P2-03 onward); today `labels/` is a docstring.
 
 ### 3.4 What goes wrong without it
 
@@ -142,7 +142,7 @@ Each job needs its predecessor's success for the same session. If `prepare` fail
 
 ### 4.3 What exists today
 
-Of the pieces above, three are built. The store that `stream` would write to and `prepare` would read from (`src/ht/store/`, chapter 02). The clock and calendar that decide what "08:30 on a session day" means (`src/ht/core/clock.py`, `src/ht/core/calendar.py`, chapter 03). The alert transports and dead-man ping that every job would call on failure (`src/ht/ops/alerts.py`, `src/ht/ops/deadman.py`). The command that runs a job exists as a stub that refuses honestly.
+Of the pieces above, four are built. The store that `stream` would write to and `prepare` would read from (`src/ht/store/`, chapter 02). The clock and calendar that decide what "08:30 on a session day" means (`src/ht/core/clock.py`, `src/ht/core/calendar.py`, chapter 03). The alert transports and dead-man ping that every job would call on failure (`src/ht/ops/alerts.py`, `src/ht/ops/deadman.py`). And, since commit e78276a, the reading half of the broker that `trade` and `close_out` will talk to: the account, positions, quotes, the market clock and account activities can be read, and no order can be sent yet (`src/ht/broker/`, [chapter 06](06-the-broker-and-the-service-checks.md)). The command that runs a job exists as a stub that refuses honestly.
 
 `src/ht/cli.py`, function `_not_built`:
 
@@ -170,7 +170,7 @@ A one-person project has no reviewer to catch a shortcut. The tests are the revi
 
 ### 5.3 How this project does it
 
-Today two invariant tests pass: T-ARCH-1 (`tests/invariants/test_arch.py`) and T-LIVE-1 (`tests/invariants/test_live_guard.py`). The other 26 tests the plan names exist in `tests/invariants/test_placeholders.py` as strict expected failures, each marked with the task that will make it pass.
+Today two of the plan's named invariant tests pass: T-ARCH-1 (`tests/invariants/test_arch.py`) and T-LIVE-1 (`tests/invariants/test_live_guard.py`). A third file, `tests/invariants/test_broker_account.py`, passes too: it tests the INV-7 start-up check on the broker account, which the plan describes but gives no test id (section 12). The other 26 tests the plan names exist in `tests/invariants/test_placeholders.py` as strict expected failures, each marked with the task that will make it pass.
 
 `tests/invariants/conftest.py`, function `not_yet`:
 
@@ -258,6 +258,8 @@ llm:
 
 Both `clean_from` values are `2026-10-01`. They were `TBD-P0-06` until commit 85d1828: Anthropic's model pages, read on 2026-11-29 and quoted in `docs/API_NOTES.md`, give "Training data cutoff | Jun 2026" for both models, and the plan's rule adds three months (decision D-14 in `docs/decisions-taken-for-the-owner.md`). A later date is always safe; an earlier one is not. The same reading changed `temperature` from the plan's `lowest-allowed` to `omit`, because the pages say a non-default `temperature`, `top_p` or `top_k` returns a 400 error on these models (D-15); the planned reproducibility comes from caching each call by prompt version, model ID and input hash, not from a sampling setting. [Chapter 04](04-tech-stack-and-working-rules.md), section 21, explains the notes file these facts come from. The row-level test, T-LEAK-2 (every `claude_live` row's article is dated on or after the `clean_from` of the model recorded for it), is a placeholder owned by P1-15. The `llm/` and `nlp/` packages are docstrings today.
 
+One part of this plan met a fact on 2026-12-02. The "older text goes to a frozen local model" half assumed there is older text: the build plan describes the broker's news feed as Benzinga articles "since 2015". The live calls recorded in `docs/API_NOTES.md` (finding 3) found no article before 2026-04-29 on this account, and every article from then on has the source `fiscal.ai`, not Benzinga, at about 1,500 short articles a day instead of the plan's 130. So there is no news history for the frozen local model (FinBERT) to score, and by working rule 10 (a model may consume only feature families that exist in both training and serving) that family cannot enter a model trained on history as planned. The notes mark it a stop-and-ask item with three choices for the owner; it is GAP-009 in [chapter 05](05-bugs-and-known-gaps.md). The look-ahead rule in this section is unchanged by it.
+
 **What goes wrong without it.** A sentiment feature for 2020 articles produced by a model that has read the 2021 follow-ups would show a striking, and entirely false, predictive power.
 
 ## 9. INV-4 Simple before advanced (CON-009)
@@ -279,7 +281,7 @@ def test_promo_1_no_promotion_without_oos_win_and_owner_approval() -> None:
     raise AssertionError("no registry yet")
 ```
 
-The exact thresholds (a paired daily difference significant at 5% after a Holm correction for every challenger tried, at least 26 weeks on a shadow ledger, the owner's approval) are fixed in `docs/adr/0003-gate-definitions.md`, accepted provisionally on the owner's behalf (D-12).
+The exact thresholds (a paired daily difference significant at 5% after a Holm correction for every challenger tried, at least 26 weeks on a shadow ledger, the owner's approval) are fixed in `docs/adr/0003-gate-definitions.md`, which the owner approved on 2026-12-02 (D-12).
 
 **What goes wrong without it.** The most complex model wins by default because it fits the training data best, and the forward record disappoints.
 
@@ -301,7 +303,7 @@ class Profile(StrEnum):
     MICRO = "micro"
 ```
 
-`config/paper.yaml` and `config/live.yaml` each contain one line, `mode: paper` or `mode: live`. Everything else is shared. Chapter 03 covers the loader and the live guard.
+`config/paper.yaml` and `config/live.yaml` each contain one line, `mode: paper` or `mode: live`. Everything else is shared. Chapter 03 covers the loader and the live guard. The broker client follows the same rule: one class serves paper and live, and the mode picks only the key names and the broker's address ([chapter 06](06-the-broker-and-the-service-checks.md), sections 1 and 9).
 
 **What goes wrong without it.** A "small fix for live" that paper never ran is the classic source of a first-day live loss.
 
@@ -337,9 +339,9 @@ Note the pattern in the comments: buys are blocked, sells proceed. The tests, T-
 
 **The idea.** No margin, no short selling, no options, no leverage. Buys use settled cash only.
 
-**Why it matters here.** This is the Shariah rule from section 2 made mechanical, and it has a wrinkle the build plan records: the broker (Alpaca) offers no cash accounts, every account is a margin-type account, and under $2,000 of equity it has 1x buying power and may trade on unsettled proceeds. So the system must enforce cash behaviour itself, and whether a 1x margin-type account is acceptable at all is a question for the owner's scholar (task P5-02). The Alpaca account facts are from the build plan, not yet verified here.
+**Why it matters here.** This is the Shariah rule from section 2 made mechanical, and it has a wrinkle the build plan records: the broker (Alpaca) offers no cash accounts, every account is a margin-type account, and under $2,000 of equity it has 1x buying power and may trade on unsettled proceeds. So the system must enforce cash behaviour itself, and whether a 1x margin-type account is acceptable at all is a question for the owner's scholar (task P5-02). Alpaca's own pages, read on 2026-11-29 and quoted in `docs/API_NOTES.md`, confirm these account facts: "No, we do not offer cash accounts. All accounts are set up as margin accounts", and accounts under $2,000 are "restricted to 1x buying power".
 
-**How this project does it.** Two placeholders, both owned by Phase 2: T-LONG-1 (no order can make a position negative or push gross exposure over 100%, P2-07) and T-SETTLE-1 (no buy needs unsettled cash, so a rotation takes two sessions, P2-08). The `max_gross_exposure: 1.00` line above is the configured ceiling. The plan also asks that start-up assert the broker account has shorting off and a margin multiplier of 1; that assertion is not built and has no placeholder of its own.
+**How this project does it.** Two placeholders, both owned by Phase 2: T-LONG-1 (no order can make a position negative or push gross exposure over 100%, P2-07) and T-SETTLE-1 (no buy needs unsettled cash, so a rotation takes two sessions, P2-08). The `max_gross_exposure: 1.00` line above is the configured ceiling. The plan also asks that start-up assert the broker account has shorting off and a margin multiplier of 1. That check is built since commit e78276a: `assert_account_safe` in `src/ht/broker/base.py`, with its own invariant test in `tests/invariants/test_broker_account.py`. It refuses the paper account as it stands today, which Alpaca creates with 4x margin and shorting on (`docs/API_NOTES.md`, finding 9), so the owner changes those two settings before paper orders are enabled (P4-15). [Chapter 06](06-the-broker-and-the-service-checks.md), section 6, teaches the check and what a margin multiplier is.
 
 **What goes wrong without it.** A sell order sized from stale positions turns a holding negative, which is a short position. A buy funded from this morning's sale uses unsettled cash, which is, in effect, a loan.
 
@@ -366,7 +368,7 @@ The stream itself is part of `ingest/` (Phase 1), and the schedule is `ops/` (P4
 
 ## 14. The gates A to D (CON-014)
 
-A gate is a checkpoint with pass criteria written down before anything is measured, measured net of costs on data the model never saw, against the halal ETF benchmark. Only the owner signs, by committing a file `docs/gates/<gate>.signoff`, and the next phase stays blocked until that file exists. Gate A (data audit) asks whether the store is honest: the look-ahead harness passes, price coverage is at least 99%, and our computed historical halal screen agrees with the live screener within stated tolerances. Gate B (backtest) asks whether there is an edge: active return beats the benchmark, the best baseline and the policy portfolio with a bootstrap interval excluding zero, rank IC above 0.02 and stable across years, deflated Sharpe above 0.9, probability of backtest overfitting below 0.3, and a locked holdout no more than 50% worse. Gate C (paper) asks whether the system runs honestly for at least 13 weeks: not materially below the benchmark, drawdown within the benchmark's plus 5 points, zero risk-rule breaches, zero unreconciled orders. Gate D (live micro) asks, after at least 13 weeks with real money, whether live fills stayed within the cost budget and no operational incident occurred. A failed gate follows its "if it fails" rule and never moves forward. The plan is also honest about what the gates cannot prove: 13 weeks cannot separate skill from luck, so Gates C and D prove safe and honest operation, and only a long forward record shows profit. The full definitions are in `docs/adr/0003-gate-definitions.md`, accepted provisionally on the owner's behalf (D-12; the owner may edit it before Gate A is measured), and chapter 04 explains the ADR process around them.
+A gate is a checkpoint with pass criteria written down before anything is measured, measured net of costs on data the model never saw, against the halal ETF benchmark. Only the owner signs, by committing a file `docs/gates/<gate>.signoff`, and the next phase stays blocked until that file exists. Gate A (data audit) asks whether the store is honest: the look-ahead harness passes, price coverage is at least 99%, and our computed historical halal screen agrees with the live screener within stated tolerances. Gate B (backtest) asks whether there is an edge: active return beats the benchmark, the best baseline and the policy portfolio with a bootstrap interval excluding zero, rank IC above 0.02 and stable across years, deflated Sharpe above 0.9, probability of backtest overfitting below 0.3, and a locked holdout no more than 50% worse. Gate C (paper) asks whether the system runs honestly for at least 13 weeks: not materially below the benchmark, drawdown within the benchmark's plus 5 points, zero risk-rule breaches, zero unreconciled orders. Gate D (live micro) asks, after at least 13 weeks with real money, whether live fills stayed within the cost budget and no operational incident occurred. A failed gate follows its "if it fails" rule and never moves forward. The plan is also honest about what the gates cannot prove: 13 weeks cannot separate skill from luck, so Gates C and D prove safe and honest operation, and only a long forward record shows profit. The full definitions are in `docs/adr/0003-gate-definitions.md`, approved by the owner on 2026-12-02 (D-12; a threshold change now needs a new ADR, made before the gate is measured), and chapter 04 explains the ADR process around them.
 
 ## 15. Roles to packages and the repository map (CON-015)
 
@@ -376,7 +378,7 @@ A real trading desk has a data engineer, a quant researcher, an ML engineer, a c
 
 ### 15.2 The map
 
-The build plan's role table, joined to the docstring each package carries today in its `__init__.py`:
+The build plan's role table, joined to the docstring each package carries in its `__init__.py`:
 
 | Role | Packages | What the docstring says it will hold |
 |---|---|---|
@@ -390,7 +392,9 @@ The build plan's role table, joined to the docstring each package carries today 
 | MLOps / SRE | `ops/` | Jobs, schedule, monitoring, alerts, dead-man check, dashboard, reports |
 | (no role in the plan's table) | `core/`, `nlp/`, `llm/` | Shared foundations that import nothing else from `ht`. Local NLP models and the Claude news extractor. Every Claude call: client, budget, sanity check, weekly review, theme radar. Neither `nlp/` nor `llm/` imports broker or execution |
 
-Of these 19 packages, three have code today: `core/` (8 modules), `store/` (5 modules) and `ops/` (2 modules). The other 16 are a docstring each.
+Of these 19 packages, four have code today: `core/` (8 modules), `store/` (5 modules), `broker/` (4 modules) and `ops/` (3 modules). The other 15 are a docstring each.
+
+`broker/` is the newest and is no longer only a docstring. Since commit e78276a it holds the `Broker` interface with its value types and the account safety check (`src/ht/broker/base.py`), a simulated broker that answers reads (`src/ht/broker/sim.py`), a read-only Alpaca client (`src/ht/broker/alpaca.py`) and the calendar cross-check (`src/ht/broker/checks.py`). The IBKR fallback named in its docstring is not built; the plan builds it only if Alpaca live turns out to be unavailable to the owner (P4-17). `ops/` gained `src/ht/ops/reach.py`, the service checks behind `ht doctor`. [Chapter 06](06-the-broker-and-the-service-checks.md) teaches both.
 
 ### 15.3 Repository map
 
@@ -409,16 +413,19 @@ Halal-Trading-ML-Model/
     core/       config.py  clock.py  calendar.py  types.py  ids.py  logging.py
                 guard.py  sshsig.py
     store/      pit.py  schemas.py  writer.py  asof.py  securities.py
-    ops/        alerts.py  deadman.py
-    (16 more packages, each an __init__.py with a docstring)
+    broker/     base.py  sim.py  alpaca.py  checks.py
+    ops/        alerts.py  deadman.py  reach.py
+    (15 more packages, each an __init__.py with a docstring)
   tests/
     unit/        one test file per core module, plus test_store.py, test_store_property.py,
-                 test_alerts.py and test_cli.py
-    invariants/  conftest.py  test_arch.py  test_live_guard.py  test_placeholders.py
-    integration/ (empty)   fixtures/ (empty)
+                 test_alerts.py, test_cli.py, test_broker.py and test_reach.py
+    invariants/  conftest.py  test_arch.py  test_live_guard.py  test_broker_account.py
+                 test_placeholders.py
+    integration/ test_alpaca_paper.py (marked paper)   fixtures/ (empty)
   docs/
     PROGRESS.md  API_NOTES.md  runbook.md  decisions-taken-for-the-owner.md
-    adr/     0000 template, 0001 identity and tooling, 0002 live guard, 0003 gate definitions
+    adr/     0000 template, 0001 identity and tooling, 0002 live guard, 0003 gate definitions,
+             0004 broker interface and reachability
     gates/   README.md       reviews/ (empty)
   data/      (gitignored; created on first write)
 ```
@@ -427,34 +434,44 @@ The build plan's layout also lists `config/prompts/` and about 90 module files t
 
 ## 16. Where the project stands
 
-The project is in Phase 0 (setup) as of 29 November 2026. `docs/PROGRESS.md` is the task log, one row per task. On that date the owner also delegated his pending decisions ("no harmful decisions, nothing that costs, no real money involved"); each one taken under that delegation is recorded with its alternatives in `docs/decisions-taken-for-the-owner.md` (D-01 to D-17) and stays provisional until he confirms it.
+The project is at the end of Phase 0 (setup) as of 2 December 2026. `docs/PROGRESS.md` is the task log, one row per task.
+
+Two dates explain how the decisions were made. On 2026-11-29 the owner delegated his pending decisions while he was away ("no harmful decisions, nothing that costs, no real money involved"); each one taken under that delegation was recorded with its alternatives in `docs/decisions-taken-for-the-owner.md` as D-01 to D-17. On 2026-12-02 the owner reviewed that file and approved D-01 to D-17, and the delegation ended with that review: new owner decisions are asked of him again. The section "Owner review, 2026-12-02" at the end of the file quotes his message and lists what it changed. D-03 stays conservative (no scholar or body is named yet, and names the screen cannot settle stay `doubtful` and excluded). D-08 named Telegram as the alert channel; in practice the owner set up a Slack webhook, which the alert code already supports. `owner_approved` is `true` in `config/universe.yaml`. Live Claude calls wait by his choice: the Claude client is built against a mock and no `ANTHROPIC_API_KEY` is set. He also added the keys the build environment had been missing.
 
 | Task | What it is | Status |
 |---|---|---|
-| P0-01 | Owner decisions: standard, benchmark, horizon, hosting, budget, alert channel | done on the owner's behalf (D-01 to D-09) |
+| P0-01 | Owner decisions: standard, benchmark, horizon, hosting, budget, alert channel | done (D-01 to D-09, approved by the owner on 2026-12-02) |
+| P0-02 | Keys and repository access | done, except `ANTHROPIC_API_KEY` and `HALAL_API_KEY`, left out by the owner's choice |
+| P0-03 | Owner task: live-broker account opening and funding route | waiting on the owner; it blocks nothing yet |
 | P0-04 | Repository, tooling, Makefile, README, ADR template | done |
 | P0-05 | `core/`: config, clock, calendar, logging, IDs, live guard; T-LIVE-1 | done |
-| P0-07 | ETF allow-list and prohibited-business list | done on the owner's behalf, free path, `owner_approved: false` |
+| P0-06 | API verification spike, recorded in `docs/API_NOTES.md` | done except the open items it lists: documentation read on 2026-11-29, live calls made on 2026-12-02, thirteen findings |
+| P0-07 | ETF allow-list and prohibited-business list | done on the free path, `owner_approved: true` |
 | P0-08 | `store/`: schemas, writer, as-of reads, dated symbols, the as-of property test | done |
+| P0-09 | `broker/`: the interface, the simulated skeleton, the read-only Alpaca client, the calendar cross-check | done (e78276a); order handling is P2-08 and P4-01 |
 | P0-10 | Import contracts, T-ARCH-1, and all other invariant tests as strict placeholders | done |
-| P0-12 | Gate definitions ADR | done on the owner's behalf (D-12) |
-| P0-11 | Alerts, dead-man check, `ht doctor` | in progress (the sandbox-key check landed in 85d1828; no bot token in the build environment) |
-| P0-06 | API verification spike, recorded in `docs/API_NOTES.md` | in progress (official documentation read on 2026-11-29; the live calls wait for keys) |
-| P0-02, P0-03, P0-09 | Keys, broker account, broker-calendar cross-check | waiting on the owner or on P0-06 |
+| P0-11 | Alerts, dead-man check, `ht doctor` with service checks | done, with one criterion for the owner to confirm: that the test alert reached his phone |
+| P0-12 | Gate definitions ADR | done (ADR-0003, approved by the owner on 2026-12-02) |
 
-Phase 1 has not started; its tasks depend on P0-06, P0-08 and P0-09. Five configuration values are still `TBD` (`ht doctor` lists them): the holdout dates (P2-01), two cost-model values (P2-03) and the regulatory fee table (P0-06, because the broker publishes the rates in its fee schedule, not in its documentation). The `clean_from` dates and the ETF index names were `TBD-P0-06` until commit 85d1828 filled them from the official pages (`docs/API_NOTES.md`). The loader refuses to run a job that needs one, which is the point of the marker (chapter 03).
+Two findings from the live calls wait for the owner, and both are in [chapter 05](05-bugs-and-known-gaps.md). The first is a stop-and-ask item: the broker's news feed is not the Benzinga archive the build plan expected. It has no article before 2026-04-29, and its source is `fiscal.ai` (`docs/API_NOTES.md`, finding 3; section 8 above; GAP-009). The second: the paper account is a 4x margin account with shorting on, which the INV-7 check refuses, so its two settings must change before paper orders are enabled (finding 9; GAP-010).
 
-At commit `c4b787e`, `uv run pytest -q` passes: the 14 invariant tests, the 26 strict placeholders as expected failures, and every unit test. One commit earlier the as-of property test failed on a case where two rows for `sec-a` with the same key, version and `known_at` came back in a different order from two stores holding the same facts; the fix made the last tie-break a hash of the whole row. Chapter 05 tells that bug's story.
+Phase 1 has not started. P0-06, P0-08 and P0-09 are done, so `docs/PROGRESS.md` lists the tasks that can begin: P1-01 to P1-03, P1-06, P1-07, and P1-14 against a mock client. P1-04 backfills news from 2026-04-29 only, and P3-01 waits for the owner's decision on the news archive.
+
+Five configuration values are still `TBD` (`ht doctor` lists them): the holdout dates (P2-01), two cost-model values (P2-03) and the regulatory fee table (P0-06, because the broker publishes the rates in its fee schedule, not in its documentation). The `clean_from` dates and the ETF index names were `TBD-P0-06` until commit 85d1828 filled them from the official pages (`docs/API_NOTES.md`). The loader refuses to run a job that needs one, which is the point of the marker (chapter 03).
+
+At commit `0a03bda`, `uv run pytest` reports 112 passed, 4 deselected and 26 xfailed: every unit test and the 22 invariant tests pass, the 26 strict placeholders are expected failures, and the 4 deselected tests are the ones that read the real paper account, run separately with `make test-paper` ([chapter 06](06-the-broker-and-the-service-checks.md), section 17). Earlier in Phase 0, one commit before `c4b787e`, the as-of property test failed on a case where two rows for `sec-a` with the same key, version and `known_at` came back in a different order from two stores holding the same facts; the fix made the last tie-break a hash of the whole row. Chapter 05 tells that bug's story.
 
 ## Where the docs and the code differ
 
-> **Docs and code differ, partly closed.** The build plan's command table says `ht doctor` "fails on a sandbox screener key" and checks every external service. Since commit 85d1828 the code (`src/ht/cli.py`, function `cmd_doctor`) fails when `HALAL_API_KEY` starts with `sandbox-`, the prefix Zoya documents (D-17). The reachability checks still do not exist: the command prints that they arrive with P0-06 and P0-09, because no keys are available yet.
+> **Docs and code differ, nearly closed.** The build plan's command table says `ht doctor` "fails on a sandbox screener key" and checks every external service. Since commit 85d1828 the code (`src/ht/cli.py`, function `cmd_doctor`) fails when `HALAL_API_KEY` starts with `sandbox-`, the prefix Zoya documents (D-17). Since commit e78276a it also makes one read of the broker account, the broker clock, a quote, the broker calendar, FRED and EDGAR (`src/ht/ops/reach.py`). The halal screener and the Claude API are not contacted yet; their checks arrive with their clients (P1-09 and P1-14).
+
+> **Docs and code differ.** The build plan describes the news source as Alpaca's Benzinga feed, "since 2015", at about 130 articles a day. The live calls of 2026-12-02 (`docs/API_NOTES.md`, finding 3) found an archive that starts on 2026-04-29, the source `fiscal.ai`, and about 1,500 articles a day. No news code exists yet, so nothing runs on the wrong assumption; the plan for historical news features waits for the owner's decision (GAP-009).
 
 > **Docs and code differ.** The build plan's role table names eight roles and 16 packages. The code has 19 packages: `core/`, `nlp/` and `llm/` have no role in the table. Their docstrings in `src/ht/core/__init__.py`, `src/ht/nlp/__init__.py` and `src/ht/llm/__init__.py` define them.
 
-> **Docs and code differ.** `README.md` says each of the eight invariants "is enforced by code and a test". Today two tests pass (T-ARCH-1, T-LIVE-1) and 26 are strict expected-fail placeholders in `tests/invariants/test_placeholders.py`. The README describes the design; the placeholders describe the state.
+> **Docs and code differ.** `README.md` says each of the eight invariants "is enforced by code and a test". Today T-ARCH-1, T-LIVE-1 and the broker account test pass, and 26 are strict expected-fail placeholders in `tests/invariants/test_placeholders.py`. The README describes the design; the placeholders describe the state.
 
-> **Docs and code differ.** The build plan's INV-7 row says start-up asserts the broker account has shorting off and a margin multiplier of 1. No code or placeholder test does this yet.
+> **Docs and code differ, partly closed.** The build plan's INV-7 row says start-up asserts the broker account has shorting off and a margin multiplier of 1. Since commit e78276a the assertion exists (`assert_account_safe` in `src/ht/broker/base.py`) and is tested. It is not yet run at any start-up, because there is no trading job to start: today `ht doctor` runs it and reports an unsafe account as a warning (ADR-0004; [chapter 06](06-the-broker-and-the-service-checks.md), sections 6 and 16).
 
 ---
 

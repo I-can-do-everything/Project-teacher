@@ -18,13 +18,15 @@ says so.
 | --- | --- | --- |
 | 01 | [The big picture](01-the-big-picture.md) | What the system is for, who it is for, what "halal" means here, the benchmark and the honest odds, the planned trading day, the eight invariants, the gates, and how the repository is laid out |
 | 02 | [Point-in-time data](02-point-in-time-data.md) | Why a backtest must only see what was knowable at the time, and how the store enforces it: `known_at`, versions, `asof`, the symbol map, the property test |
-| 03 | [Configuration, clock and the live guard](03-configuration-clock-and-the-live-guard.md) | How behaviour comes from layered YAML, how secrets stay out of code and logs, deterministic IDs, the injectable clock and calendar, and what has to be true before live mode may start |
+| 03 | [Configuration, clock and the live guard](03-configuration-clock-and-the-live-guard.md) | How behaviour comes from layered YAML, how secrets stay out of code and logs, deterministic IDs, the injectable clock and calendar, what has to be true before live mode may start, and what `ht doctor` checks on this machine |
 | 04 | [Tech stack and working rules](04-tech-stack-and-working-rules.md) | Every tool in use and why, the tools still to come, `make check` as the only gate, the architecture contracts, the gates and ADRs, the commit rules, how to run and test, the dated API notes |
-| 05 | [Bugs and known gaps](05-bugs-and-known-gaps.md) | Every defect found so far as a story, and the gaps between the plan and the code with the task that closes each |
-| 06 | [Concept index](06-concept-index.md) | Every concept with the chapter that teaches it, and a glossary of abbreviations |
+| 05 | [Bugs and known gaps](05-bugs-and-known-gaps.md) | Every defect found so far as a story, the open gaps between the plan and the code with the task or owner decision that closes each, and the gaps already closed |
+| 06 | [The broker and the service checks](06-the-broker-and-the-service-checks.md) | Why every module talks to one `Broker` interface, why money is `Decimal`, how the account safety check enforces long-only on the broker's side, what the simulated broker and the read-only Alpaca client can do today, how `ht doctor` checks each outside service, and what the probe orders on the paper account taught us |
+| 99 | [Concept index](99-concept-index.md) | Every concept with the chapter that teaches it, and a glossary of abbreviations. Numbered 99 so that new chapters never push it along |
 
 Read 01 first. Chapters 02 to 04 can be read in any order after that; 05
-assumes 02 and 04.
+assumes 02 and 04; 06 assumes 01, 03 and section 21 of 04. Chapter 99 is for
+looking things up at any point.
 
 ## How to use this folder
 
@@ -33,7 +35,7 @@ assumes 02 and 04.
   and says what goes wrong without it. Open the cited file beside the text.
 - **To check yourself.** Every chapter ends with "Check your understanding":
   a few questions, then the answers in a collapsed block. Try before opening.
-- **To look something up.** The concept index (chapter 06) maps every idea
+- **To look something up.** The concept index (chapter 99) maps every idea
   and abbreviation to the section that teaches it.
 - **When the code changes.** The stamp below names the commit this folder was
   verified against. Changes after it may make a chapter stale until it is
@@ -43,14 +45,14 @@ assumes 02 and 04.
 
 | Prefix | Meaning | Where it lives |
 | --- | --- | --- |
-| `CON-nnn` | A concept the owner must understand. Numbered in the order first taught | Chapters 01 to 04, indexed in 06 |
+| `CON-nnn` | A concept the owner must understand. Numbered in the order first taught | Chapters 01 to 04 and 06, indexed in 99 |
 | `BUG-nnn` | A defect found and fixed, told as a story with its fixing commit | Chapter 05 |
 | `GAP-nnn` | A gap between the build plan and the code, with the task that closes it | Chapter 05 |
 | `INV-n` | One of the eight invariants of the build plan | Chapter 01 |
 | `T-...` | A test named in the build plan's test plan (`T-ARCH-1`, `T-LIVE-1`, ...) | `tests/invariants/` in the trading repo |
 | `P0-nn`, `P1-nn`, ... | A task from the build plan's roadmap | `docs/PROGRESS.md` in the trading repo |
 | `ADR-nnnn` | A decision record | `docs/adr/` in the trading repo |
-| `D-nn` | A decision taken on the owner's behalf while he was away | `docs/decisions-taken-for-the-owner.md` in the trading repo |
+| `D-nn` | A decision taken on the owner's behalf while he was away; D-01 to D-17 were approved by him on 2026-12-02 | `docs/decisions-taken-for-the-owner.md` in the trading repo |
 
 ## Where things are
 
@@ -59,4 +61,4 @@ lives in the separate `Project-teacher` repository, under `halal-trader/`,
 so the teaching material never mixes with the code it describes. Paths in
 the chapters are relative to the trading repository's root.
 
-<!-- learn: verified-commit=a8cc94b date=2026-11-29 -->
+<!-- learn: verified-commit=0a03bda date=2026-12-02 -->

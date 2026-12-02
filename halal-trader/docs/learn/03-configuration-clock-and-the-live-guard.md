@@ -15,7 +15,7 @@ Before this, read: [chapter 01](01-the-big-picture.md) (the eight invariants, th
 
 ---
 
-Everything here lives in `src/ht/core/`, `src/ht/cli.py` and `src/ht/ops/`. Task P0-05 built config, clock, calendar, logging, ids and the guard; P0-11 built alerts, the dead-man check and `ht doctor`. It is the plumbing every later package stands on: the store from [chapter 02](02-point-in-time-data.md) already uses the clock's `ensure_utc`, and the future `execution/` package will use the order ids and the calendar.
+Everything here lives in `src/ht/core/`, `src/ht/cli.py` and `src/ht/ops/`. Task P0-05 built config, clock, calendar, logging, ids and the guard; P0-11 built alerts, the dead-man check and `ht doctor`; the service checks that `ht doctor` gained with the broker client are taught in [chapter 06](06-the-broker-and-the-service-checks.md). It is the plumbing every later package stands on: the store from [chapter 02](02-point-in-time-data.md) already uses the clock's `ensure_utc`, and the future `execution/` package will use the order ids and the calendar.
 
 ## 1. Configuration as layered YAML (CON-031)
 
@@ -152,7 +152,7 @@ The first check is INV-7 (long-only, no leverage) written into the loader: a con
         return hashlib.sha256(canonical.encode()).hexdigest()
 ```
 
-`resolved()` is `model_dump(mode="json")`, so dates become ISO strings and enums their values. On this checkout (a8cc94b) `ht doctor` prints `eda9ecd2...` for paper and standard; the hash at e5e30e9 began `1020c628`, and the difference is commit 85d1828 setting the `clean_from` dates and the ETF index names, which is the fingerprint doing its job. `--mode live` prints a different hash because `mode` is in the dictionary. That is deliberate: the owner signs the live hash, not the paper one. `test_config_hash_is_stable` checks two loads give the same 64 characters.
+`resolved()` is `model_dump(mode="json")`, so dates become ISO strings and enums their values. On this checkout (0a03bda) `ht doctor` prints `d10e81aa...` for paper and standard. The hash began `1020c628` at e5e30e9 and `eda9ecd2` at a8cc94b: the first change is commit 85d1828 setting the `clean_from` dates and the ETF index names, the second is commit 2b8c907 turning `owner_approved` to `true` in `config/universe.yaml`. One changed value, a different hash: that is the fingerprint doing its job. `--mode live` prints a different hash because `mode` is in the dictionary. That is deliberate: the owner signs the live hash, not the paper one. `test_config_hash_is_stable` checks two loads give the same 64 characters.
 
 **What goes wrong without it.** Two backtests with different caps would be indistinguishable in the experiment log, and an approval for one config could start a process running another.
 
@@ -162,7 +162,7 @@ The first check is INV-7 (long-only, no leverage) written into the loader: a con
 
 **Why it matters here.** INV-5: "Paper and live run identical code. Switching is `mode` plus new API keys. The portfolio `profile` (standard or micro) is a separate setting, so the micro profile is proven on paper first." If the $10 rules were tied to `mode: live`, their first run would be with real money.
 
-The micro profile exists because the standard caps cannot work at $10: 8% is $0.80, below the broker's $1 minimum order (from the build plan, not yet verified against the broker). So `config/profiles/micro.yaml` raises `max_single_stock` to 0.15, lowers `satellite_max_names` to 3, forbids new listings, and adds `min_order_usd`, `close_positions_below_usd`, `live_max_equity_usd: 15` and `live_max_order_notional_usd: 5`.
+The micro profile exists because the standard caps cannot work at $10: 8% is $0.80, below the broker's $1 minimum order (measured on the paper account on 2026-12-02: an order worth less than $1 is refused, `docs/API_NOTES.md`, finding 11; [chapter 06](06-the-broker-and-the-service-checks.md), section 18). So `config/profiles/micro.yaml` raises `max_single_stock` to 0.15, lowers `satellite_max_names` to 3, forbids new listings, and adds `min_order_usd`, `close_positions_below_usd`, `live_max_equity_usd: 15` and `live_max_order_notional_usd: 5`.
 
 **How this project does it.** `Mode` and `Profile` are two separate `StrEnum`s in `src/ht/core/types.py`; the `Profile` docstring reads "Independent of ``Mode`` so micro is proven on paper first." The loader applies the mode overlay in step 2 and the profile in step 4 of section 1, and neither file names the other's key. `test_micro_profile_overrides_risk_and_portfolio` ends with `assert s.mode is Mode.PAPER  # profile never changes mode (INV-5)`.
 
@@ -262,7 +262,7 @@ def ensure_utc(ts: datetime) -> datetime:
     return ts.astimezone(UTC)
 ```
 
-`Clock` is a protocol: anything with `now()` returning an aware UTC datetime qualifies. `SystemClock` returns `datetime.now(tz=UTC)` for live runs. `FrozenClock(at)` returns the same moment until `set` or `advance` is called; it is the replay clock. `SteppingClock(start, step)` moves forward by a fixed step on each read, for tests that need ordered, distinct timestamps. All three pass through `ensure_utc`, so a naive datetime is refused at the door rather than misread as local time later. The store in chapter 02 uses the same function for `known_at`.
+`Clock` is a protocol: anything with `now()` returning an aware UTC datetime qualifies. `SystemClock` returns `datetime.now(tz=UTC)` for live runs. `FrozenClock(at)` returns the same moment until `set` or `advance` is called; it is the replay clock. `SteppingClock(start, step)` moves forward by a fixed step on each read, for tests that need ordered, distinct timestamps. The broker clock check in `src/ht/ops/reach.py` is a small example of why the clock is injected: it takes a `Clock`, so `ht doctor` hands it a `SystemClock` and a test hands it a `SteppingClock` to imitate a slow network ([chapter 06](06-the-broker-and-the-service-checks.md), section 14). All three pass through `ensure_utc`, so a naive datetime is refused at the door rather than misread as local time later. The store in chapter 02 uses the same function for `known_at`.
 
 **What goes wrong without it.** A module reading the wall clock would make a replayed day produce different outputs at 10:00 and 15:00, and no test could pin it. `test_frozen_clock_returns_same_moment_twice` checks 13:30 New York becomes 18:30 UTC and stays there. What is proven today is the clock itself: `docs/PROGRESS.md` says the whole-pipeline "identical twice" criterion needs a pipeline, which is P4-13.
 
@@ -284,7 +284,7 @@ Two refusals are deliberate. `src/ht/core/calendar.py`, class `TradingCalendar`:
 
 And `session_open` on a non-session day raises `not an XNYS session` rather than inventing a time.
 
-**What goes wrong without it.** `test_half_day_closes_at_one` checks Black Friday 2024 closes at 13:00 while the Wednesday before closes at 16:00; `test_holidays_and_weekends_are_not_sessions` checks 4 July and Martin Luther King Day. Not built: the build plan asks for a daily cross-check against the broker's own calendar, which needs the broker client (P0-09); the module docstring says so.
+**What goes wrong without it.** `test_half_day_closes_at_one` checks Black Friday 2024 closes at 13:00 while the Wednesday before closes at 16:00; `test_holidays_and_weekends_are_not_sessions` checks 4 July and Martin Luther King Day. The build plan also asks for a cross-check against the broker's own calendar. It was built with the broker client (P0-09, commit e78276a) and lives outside this module: `calendar_mismatches` in `src/ht/broker/checks.py` compares the two, and `ht doctor` runs it for the next 14 days. [Chapter 06](06-the-broker-and-the-service-checks.md), section 13, teaches it.
 
 ## 14. next_open_after as the rule for when a fact is usable (CON-044)
 
@@ -410,7 +410,9 @@ Not wired yet: `assert_may_start` has no caller outside the tests. The `ht run` 
 
 Two details carry weight. HTTP goes through an injectable `post(url, headers, body, redact)` callable, so tests pass a `FakePost` and never touch the network; the real `_default_post` is one small function with a 10-second timeout. And the `redact` mapping (`{token: "[bot-token]"}` or `{url: "[webhook]"}`) scrubs the secret from any network error text, because a URL error message echoes the URL. Alert text is sent as plain text, never markup, so a news headline cannot format itself into something else. Every alert is also logged with its severity, so the log is complete even when delivery fails.
 
-**What goes wrong without it.** `test_failures_return_false_and_never_raise` checks that an HTTP 500 and a transport exception both come back as `False`. `test_telegram_sends_plain_text_to_the_chat` pins the exact URL, body and redaction map. Not done: a test alert has not yet reached the owner's phone, because the build environment has no `ALERT_BOT_TOKEN` (`docs/PROGRESS.md`, P0-11).
+In practice the channel is Slack. Decision D-08 named Telegram, and the owner then configured a Slack incoming webhook instead: `ALERT_BOT_TOKEN` holds the webhook URL, so the first branch above picks `SlackAlerter`, and `ALERT_CHAT_ID` is not needed. The alert code did not change (`docs/decisions-taken-for-the-owner.md`, the review of 2026-12-02). `ht doctor` now prints "alerts: SlackAlerter configured" and, since commit 0a03bda, "ALERT_CHAT_ID: not needed for a Slack webhook". The Telegram transport stays in the code and in the tests.
+
+**What goes wrong without it.** `test_failures_return_false_and_never_raise` checks that an HTTP 500 and a transport exception both come back as `False`. `test_telegram_sends_plain_text_to_the_chat` pins the exact URL, body and redaction map. On 2026-12-02 `ht doctor --send-test-alert` delivered one test alert through the Slack webhook (`docs/API_NOTES.md`, "Alerts and the dead-man check"). "Delivered" means Slack accepted it; whether it reached the owner's phone is his to confirm, and that confirmation is the one open part of P0-11 (`docs/PROGRESS.md`; GAP-006 in [chapter 05](05-bugs-and-known-gaps.md)).
 
 ## 19. The dead-man ping (CON-049)
 
@@ -432,25 +434,69 @@ Two details carry weight. HTTP goes through an injectable `post(url, headers, bo
         ok = 200 <= status < 300
 ```
 
-The URL comes from `DEADMAN_URL` through `deadman_from_env`. Pinging is best-effort: no URL gives a quiet `False`, a network error is logged by exception type only and never propagates. The `get` callable is injectable like the alerter's `post`. The jobs that will call `ping` arrive with the scheduler (P4-06); which service hosts the URL is an owner decision (the build plan's P0-11: "a free tier or a local disk").
+The URL comes from `DEADMAN_URL` through `deadman_from_env`. Pinging is best-effort: no URL gives a quiet `False`, a network error is logged by exception type only and never propagates. The `get` callable is injectable like the alerter's `post`. The jobs that will call `ping` arrive with the scheduler (P4-06); which service hosts the URL is an owner decision (the build plan's P0-11: "a free tier or a local disk"). The owner has set `DEADMAN_URL`, and on 2026-12-02 one ping to it was accepted with an HTTP 2xx status (`docs/API_NOTES.md`).
 
 **What goes wrong without it.** `test_deadman_network_error_is_swallowed` raises `TimeoutError` from the fake `get` and checks `ping` returns `False` instead of failing the job. A ping that could fail a job would make the safety net the thing that tears the net.
 
 ## 20. ht doctor (CON-050)
 
-**The idea.** A doctor command is a read-only health check a person runs before trusting a machine: does the config load, which keys are present, is anything misconfigured. It changes nothing and talks to no broker.
+**The idea.** A doctor command is a read-only health check a person runs before trusting a machine: does the config load, which keys are present, is anything misconfigured, and does each outside service answer. It changes nothing, on this machine or at any service.
 
-**Why it matters here.** The runbook's "Rotate keys" ends with "Run `ht doctor`". It is also how the owner obtains the config hash to put in `LIVE_APPROVED`.
+**Why it matters here.** The runbook's "Rotate keys" ends with "Run `ht doctor`". It is also how the owner obtains the config hash to put in `LIVE_APPROVED`. And a key that is set is not yet a key that works: only a real call shows that.
 
-**How this project does it.** `src/ht/cli.py`, function `cmd_doctor`, prints one line per check, prefixed `ok`, `warn` or `FAIL`. Today it checks, in order:
+**How this project does it.** `src/ht/cli.py`, function `cmd_doctor`, prints one line per check, prefixed `ok`, `warn` or `FAIL`. It works in two parts. The first part looks only at this machine:
 
-1. The config loads for the chosen mode and profile (a `ConfigError` is `FAIL` and exit 1), and prints the config hash.
+1. The config loads for the chosen mode and profile (a `ConfigError` is `FAIL` and exit 1 at once), and prints the config hash.
 2. Which values are still TBD, by dotted path and owner (`warn`; five today).
-3. Each name in `ENV_VARS` is set or missing (`warn` only; a development machine may lack several).
-4. `HALAL_API_KEY` starting with a sandbox prefix: `FAIL` and exit 1 (since commit 85d1828, decision D-17).
-5. Live broker variables outside live mode: `FAIL` and exit 1 (section 17).
-6. Alerts: `warn` if no bot is configured, else the transport class; with `--send-test-alert` it sends one `INFO` alert and fails if not delivered.
+3. Each name in `ENV_VARS` is set or missing (`warn` only; a development machine may lack several). One name is treated with more care: when `ALERT_BOT_TOKEN` is a Slack webhook URL, a missing `ALERT_CHAT_ID` prints `ok` with "not needed for a Slack webhook" (since commit 0a03bda).
+4. `HALAL_API_KEY` starting with a sandbox prefix: `FAIL` (since commit 85d1828, decision D-17).
+5. Live broker variables outside live mode: `FAIL` (section 17).
+6. Alerts: `warn` if no bot is configured, else the transport class; with `--send-test-alert` it sends one `INFO` alert and counts a failure if it is not delivered.
 7. Dead-man check: configured, or `warn`.
+
+The second part, new in commit e78276a, contacts the outside world: one small read per configured service, each printed as one line. In order: the broker account (and whether it is safe to trade on), the broker's clock against ours (limit 2 seconds), a quote for SPUS, our calendar against the broker's for the next 14 days, FRED, and EDGAR. A service whose key is not set is skipped with a `warn` line. The halal screener and the Claude API have no check yet; their lines say so. The checks themselves live in `src/ht/ops/reach.py`, and [chapter 06](06-the-broker-and-the-service-checks.md), sections 15 and 16, teaches them one by one, including why an account that fails the safety check is a `warn` and not a `FAIL` until order handling exists (ADR-0004).
+
+The flag `--offline` skips the second part. `src/ht/cli.py`, function `cmd_doctor`:
+
+```python
+    if args.offline:
+        print("note --offline: no external service was contacted")
+    else:
+        for result in _service_checks(settings.mode):
+            print(result.line())
+            failures += 1 if result.level is Level.FAIL else 0
+    return 1 if failures else 0
+```
+
+The exit status follows one rule. A config that does not load exits 1 immediately. Otherwise the command runs every check, counts the `FAIL` lines from both parts, and exits 1 if there is at least one and 0 if there is none. A `warn` never changes the exit status.
+
+Output of `uv run ht doctor --offline` in the build environment on 2026-12-02 at commit 0a03bda (the hash shortened here):
+
+```text
+ok   config loads (mode=paper, profile=standard)
+ok   config hash d10e81aa...
+warn 5 value(s) still TBD:
+       costs.half_spread_by_liquidity_bucket: TBD-P2-03
+       costs.regulatory_fees: TBD-P0-06
+       costs.slippage_vol_scale: TBD-P2-03
+       validation.holdout_end: TBD-P2-01
+       validation.holdout_start: TBD-P2-01
+ok   ALPACA_PAPER_KEY_ID: set
+ok   ALPACA_PAPER_SECRET: set
+warn ANTHROPIC_API_KEY: missing
+ok   FRED_API_KEY: set
+warn HALAL_API_KEY: missing
+ok   SEC_USER_AGENT: set
+ok   ALERT_BOT_TOKEN: set
+ok   ALERT_CHAT_ID: not needed for a Slack webhook
+ok   DEADMAN_URL: set
+ok   no live broker variables on this machine
+ok   alerts: SlackAlerter configured (--send-test-alert to try it)
+ok   dead-man check: configured
+note --offline: no external service was contacted
+```
+
+It exited 0. Only names appear, never a value. The two missing keys are missing by the owner's choice (`docs/decisions-taken-for-the-owner.md`, the review of 2026-12-02). `ALERT_CHAT_ID` is not set either, and the line says why that is fine. Until commit 0a03bda that line read `warn ALERT_CHAT_ID: missing`, because step 3 was a plain presence check that did not know which alert transport was in use; a warning that is always there and never means anything teaches people to skim warnings, so it was removed. Without `--offline`, the same run adds eight service lines; they are shown in [chapter 06](06-the-broker-and-the-service-checks.md), section 16.
 
 Check 4 is the first finding from the API notes ([chapter 04](04-tech-stack-and-working-rules.md), section 21) to reach the code. Zoya's documentation says its keys are prefixed `sandbox-` or `live-` and that sandbox data "is randomized and does not reflect real-world data"; a sandbox key must never gate a buy. `src/ht/cli.py`, constant `SANDBOX_KEY_PREFIXES` and function `cmd_doctor`:
 
@@ -465,21 +511,23 @@ SANDBOX_KEY_PREFIXES = ("sandbox-",)
 
 The prefixes are a tuple so a second vendor's prefix can be added without touching the check. Halal Terminal, the other screener P0-06 read, has one key type and no sandbox, so the rule is harmless there. A missing key is not a failure: that is check 3's `warn`.
 
-The last line is a note: "broker, data, screener and LLM reachability checks arrive with P0-06 and P0-09". The other subcommands (`run`, `backtest`, `replay`, `kill`, `unfreeze`, `sell`, `live-verify`) print "not built yet: this command arrives with task ..." and exit with status 2, so a scheduler can never mistake a stub for a run (`test_unbuilt_commands_say_so`).
+The other subcommands (`run`, `backtest`, `replay`, `kill`, `unfreeze`, `sell`, `live-verify`) print "not built yet: this command arrives with task ..." and exit with status 2, so a scheduler can never mistake a stub for a run (`test_unbuilt_commands_say_so`).
 
-**What goes wrong without it.** `test_doctor_runs_clean_in_paper_mode`, `test_doctor_fails_when_live_variables_leak_into_paper` and `test_doctor_fails_on_a_sandbox_screener_key` in `tests/unit/test_cli.py` pin the exit codes that matter. The last one sets `HALAL_API_KEY` to `sandbox-abc123`, expects exit 1 and the words "sandbox key" in the output, then sets `live-abc123` and expects exit 0. Without the check, a screener client handed a sandbox key would return randomised verdicts and the halal gate would pass names on noise. [Chapter 04](04-tech-stack-and-working-rules.md) covers how `make check` runs these tests.
+**What goes wrong without it.** `test_doctor_runs_clean_in_paper_mode`, `test_doctor_fails_when_live_variables_leak_into_paper` and `test_doctor_fails_on_a_sandbox_screener_key` in `tests/unit/test_cli.py` pin the exit codes that matter. All three call `main(["doctor", "--offline"])`, so the unit tests never touch the network and `make check` needs no key. The last one sets `HALAL_API_KEY` to `sandbox-abc123`, expects exit 1 and the words "sandbox key" in the output, then sets `live-abc123` and expects exit 0. Without the check, a screener client handed a sandbox key would return randomised verdicts and the halal gate would pass names on noise. The service checks have their own tests with fakes in `tests/unit/test_reach.py`. [Chapter 04](04-tech-stack-and-working-rules.md) covers how `make check` runs these tests.
 
 ## Where the docs and the code differ
 
-> **Docs and code differ, partly closed.** `README.md` says `ht doctor` "Checks config, keys and every configured external service", and the build plan adds that it fails on a sandbox screener key. Since commit 85d1828 the code (`src/ht/cli.py`, `cmd_doctor`) does fail on a `sandbox-` key (D-17). It still contacts no service except with `--send-test-alert`; the reachability checks wait for the keys (P0-06, P0-09). The checks listed in section 20 are what runs.
+> **Docs and code differ, nearly closed.** `README.md` says `ht doctor` "Checks config, keys and every configured external service", and the build plan adds that it fails on a sandbox screener key. Since commit 85d1828 the code (`src/ht/cli.py`, `cmd_doctor`) fails on a `sandbox-` key (D-17), and since commit e78276a it reads the broker, market data, FRED and EDGAR. Two configured services would still get no real check: with a key set, the halal screener and the Claude API lines read "key set; its check arrives with the client" (P1-09, P1-14). The checks listed in section 20 are what runs.
 
-> **Docs and code differ.** The build plan says `mode: live` "refuses to start" unless the guard passes, and A1 says the calendar is "cross-checked daily against the broker's calendar". The code has `assert_may_start` in `src/ht/core/guard.py` with no caller outside the tests, and `src/ht/core/calendar.py` has no cross-check. Both are wired later: the start-up call with the scheduler (P4-06) and the go-live pack (P5-01), the cross-check with the broker client (P0-09).
+> **Docs and code differ.** The build plan says `mode: live` "refuses to start" unless the guard passes. The code has `assert_may_start` in `src/ht/core/guard.py` with no caller outside the tests. It is wired later: the start-up call with the scheduler (P4-06) and the go-live pack (P5-01).
+
+> **Docs and code differ, partly closed.** The build plan's A1 says the calendar is "cross-checked daily against the broker's calendar". Since commit e78276a the comparison exists (`src/ht/broker/checks.py`) and runs whenever `ht doctor` runs. Nothing runs it daily yet; that needs the scheduler (P4-06). The docstring of `src/ht/core/calendar.py` now points at `ht.broker.checks` and says why the cross-check is not in `core`: `core` imports nothing above it.
 
 > **Docs and code differ.** The docstring of `src/ht/core/config.py` numbers the mounting of `risk.yaml`, `costs.yaml` and `universe.yaml` as step 4, after the profile, while saying it happens "before the profile overlay". The code in `load_settings` does base, mode overlay, mount, profile, and mounting replaces rather than merges. The code order is what runs.
 
 Observations:
 
-- `test_paper_mode_refuses_live_variables` in `tests/invariants/test_live_guard.py` ends with `assert "k" not in str(LiveStartRefused)`. That is the string form of the exception class, not of the raised message, so it cannot catch a value leaking into the message. The behaviour is right (`live_variables_present` returns names only); the assertion is weaker than it looks. A candidate for [chapter 05](05-bugs-and-known-gaps.md).
+- `test_paper_mode_refuses_live_variables` in `tests/invariants/test_live_guard.py` once ended with `assert "k" not in str(LiveStartRefused)`. That is the string form of the exception class, not of the raised message, so it could not catch a value leaking into the message. Commit b7b6ac0 replaced it with an assertion on the raised exception and a planted value; the story is BUG-006 in [chapter 05](05-bugs-and-known-gaps.md).
 - Redaction works by variable name shape. A secret under a name ending in none of the six suffixes would not be scrubbed; `configure_logging(extra_secrets=...)` exists for that case.
 
 ---
@@ -523,7 +571,7 @@ Observations:
 
 1. The paper and live hashes differ because `mode` is in the resolved dictionary (`Settings.config_hash` in `src/ht/core/config.py`). `assert_may_start` in `src/ht/core/guard.py` compares `approval.config_hash` to `settings.config_hash()` and raises `LiveStartRefused("LIVE_APPROVED names a different resolved config hash")`. `test_wrong_config_hash` in T-LIVE-1 covers the path.
 2. No. `load_settings` merges the mode overlay in step 2, then assigns `merged["risk"] = _read_yaml(cfg / "risk.yaml")` in step 3, replacing the whole `risk` key. Only the profile layer (step 4) can override risk values. `test_live_overlay_only_changes_mode` would also fail, since the resolved live config would no longer equal paper with `mode` flipped.
-3. `order_client_id` in `src/ht/core/ids.py` builds the id from mode, account, session date, security, side and attempt, so the retry carries the same `client_order_id`. The broker rejects the duplicate, and the planned execution code (P2-08, T-IDEM-1) fetches the order by id and adopts the broker's state. A random id would have produced a second order.
+3. `order_client_id` in `src/ht/core/ids.py` builds the id from mode, account, session date, security, side and attempt, so the retry carries the same `client_order_id`. The broker rejects the duplicate (on the paper account, with HTTP 422 and code 40010001, measured on 2026-12-02 and recorded in `docs/API_NOTES.md`), and the planned execution code (P2-08 and P4-01, T-IDEM-1) fetches the order by id and adopts the broker's state. A random id would have produced a second order.
 4. From the open on Friday 5 July 2024, 09:30 New York time, as a UTC instant. `next_open_after` in `src/ht/core/calendar.py` takes the New York date (3 July), finds its open has passed, and steps to the next session, which skips 4 July because `is_session` says it is a holiday (`test_holidays_and_weekends_are_not_sessions`). That 3 July 2024 was itself an early close does not matter here; only that its open was before 17:45.
 5. Checking the signer against the owner's key and the namespace against `ht-live` is cheap and catches the two likeliest wrong signatures (someone else's key, or the owner's signature made for another purpose) with a precise message. Without the namespace check, any file the owner had ever signed with that key for any other tool, over the same bytes, would count as a live approval. `test_wrong_namespace_and_wrong_key_fail` in `tests/unit/test_sshsig.py` covers both.
 6. An empty value does not fail: `live_variables_present` keeps only names whose value is truthy (`test_live_variables_present_reports_names_only`). One character is non-empty, so the name is reported, `cmd_doctor` prints `FAIL live broker variables present in paper mode` and exits 1 (`test_doctor_fails_when_live_variables_leak_into_paper`). The value never appears in the output.
