@@ -18,5 +18,5 @@ repository.
   which explains the system as built and is verified against a named
   commit.
 
-State on 2026-12-02: built and tested locally, 173 tests green, not yet
+State on 2026-12-02: built and tested locally, 177 tests green, not yet
 deployed.

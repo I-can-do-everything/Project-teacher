@@ -17,7 +17,7 @@ Last updated: Wednesday 2 December 2026.
 - [ ] Have Node 20 or later (`node --version`)
 - [ ] Clone the code: `git clone https://github.com/I-can-do-everything/hazard-alerts.git` then `cd hazard-alerts`
 - [ ] `make install`
-- [ ] `make check` (lint, types, secret scan, 173 tests, the template audit; about two minutes). This is the first time the code runs on a Mac. If anything fails, stop and send the output
+- [ ] `make check` (lint, types, secret scan, 177 tests, the template audit; about two minutes). This is the first time the code runs on a Mac. If anything fails, stop and send the output
 - [ ] `make drill` to watch the gate drills run by name
 - [ ] `make web-dev`, open http://localhost:8765, drop a pin, switch to Urdu
 
