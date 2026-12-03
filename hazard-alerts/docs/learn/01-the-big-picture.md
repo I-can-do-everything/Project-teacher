@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: Nothing.
 
-Checked against commit `4e9201b` of the code repository. The state described is that of 2026-12-02: built and tested on one machine, not deployed.
+Checked against commit `23fd2cd` of the code repository. The state described is that of 2026-12-02: built and tested on one machine, not deployed.
 
 ---
 
@@ -326,7 +326,7 @@ The seven are the system's design in miniature: two about cost, one about the fr
 | INV-6 | Alerts come from fixed templates; no language model writes them | T-FMT-1 | `tests/invariants/test_format.py`, `test_t_fmt_1_every_figure_matches_the_event`: every figure of the event is in the text, and every number in the text is accounted for by the event |
 | INV-7 | Places rounded to about 1 km; `/stop` deletes at once | T-PRIV-1, T-UNSUB-1 | `tests/invariants/test_privacy.py`, `test_t_priv_1_only_rounded_coordinates_are_ever_stored`, `test_t_unsub_1_stop_deletes_the_record_immediately`, and `test_t_unsub_1_an_alert_already_queued_is_not_sent_after_stop`: two subscribers have a job waiting, one sends `/stop`, and only the other is sent the alert |
 
-All nine named tests are green at this commit, among 187 tests in all (`docs/PROGRESS.md`). They are run by `make check`, which is the only gate: there is no CI server, by the plan's own rule.
+All nine named tests are green at this commit, among 189 tests in all (`docs/PROGRESS.md`). They are run by `make check`, which is the only gate: there is no CI server, by the plan's own rule.
 
 Three of the promises have a stated edge:
 
@@ -421,7 +421,7 @@ You own this system. What you can rely on today, and what you cannot yet, differ
 
 | | State |
 |---|---|
-| Written and tested locally | The four feed adapters, the matcher, the notifier, the bot, the web page, the infrastructure definition, 187 tests, the operator commands |
+| Written and tested locally | The four feed adapters, the matcher, the notifier, the bot, the web page, the infrastructure definition, 189 tests, the operator commands |
 | Generated and audited, not deployed | The infrastructure template (Gate A) |
 | Replayed on saved real data | Two floods, one earthquake, one heatwave (Gate B) |
 | Never run | Anything on AWS. Any message to Telegram. The 7-day burn-in. A real bill |
@@ -441,7 +441,7 @@ Four decisions need your answer before a public launch (`docs/DECISIONS.md`):
 
 `docs/PROGRESS.md` also lists eighteen known gaps, GAP-01 to GAP-18, retold in [chapter 08](08-bugs-and-known-gaps.md). Three of them are worth knowing from the start. GAP-15: the daily budget of 8,000 Open-Meteo calls has a ceiling nobody chose; each river cell costs 56 calls a day and each other cell 48, so the budget starts refusing the day's last polls at about 140 cells. GAP-16: when Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, three such rounds put jobs that were never tried into the dead-letter queue, and a redrive helps only within the three hours a job stays valid. GAP-17: the matcher reads subscribers with eventual consistency, so someone who subscribed a moment before an event is matched can miss that one event; this is accepted. The newest, GAP-18, concerns areas drawn as polygons, which no feed sends yet ([chapter 02](02-geohash-and-distance.md), section 6).
 
-The code was built in nine commits: `eb8fe0f`, `8b6122c`, `62a99ec`, `9632248`, `5a4bb11`, `1f9b81d`, `047aa1a`, `abb55c5` and `4e9201b`. The last three fix what writing this folder and two further reads of the code found; `4e9201b` is the one that lets a widened circle reach the people newly inside it (section 4).
+The code was built in ten commits: `eb8fe0f`, `8b6122c`, `62a99ec`, `9632248`, `5a4bb11`, `1f9b81d`, `047aa1a`, `abb55c5`, `4e9201b` and `23fd2cd`. The last four fix what writing this folder and further reads of the code found; `4e9201b` is the one that lets a widened circle reach the people newly inside it (section 4), and `23fd2cd` adds the tests and the notes it still lacked, among them a cyclone that moves.
 
 ### 10.4 What goes wrong without it
 
@@ -517,7 +517,7 @@ The split between `feeds/`, `handlers/` and `common/` is what lets one part be t
 4. The notifier records a claim in the database before it sends, not after. What would go wrong the other way round?
 5. Gate A has "passed locally". What exactly has been shown, and what has not?
 6. Someone says the system is free because AWS gave the account credits. Why is that not what "$0.00 a month" means here?
-7. All 187 tests pass. Name two things about the system that this does not establish.
+7. All 189 tests pass. Name two things about the system that this does not establish.
 
 <details>
 <summary>Answers</summary>

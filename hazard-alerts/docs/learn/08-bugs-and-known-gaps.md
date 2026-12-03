@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (what the system is). The stories lean on [chapter 02](02-geohash-and-distance.md), [chapter 03](03-the-feeds.md), [chapter 04](04-the-pipeline-and-the-ledger.md), [chapter 05](05-the-bot-the-web-page-and-privacy.md), [chapter 06](06-aws-and-the-zero-dollar-design.md) and [chapter 07](07-tech-stack-and-working-rules.md).
 
-Checked against commit `4e9201b` of the code repository.
+Checked against commit `23fd2cd` of the code repository.
 
 ---
 
@@ -21,7 +21,7 @@ Checked against commit `4e9201b` of the code repository.
 
 The code repository keeps no bug register, so this chapter is the register. Bugs are numbered `BUG-001` to `BUG-019`. Known gaps keep the numbers they have in the code repository's `docs/PROGRESS.md`, `GAP-01` to `GAP-18`. Decisions keep their numbers from `docs/DECISIONS.md`, `D-01` to `D-21`.
 
-The whole system was built in one session on 2026-12-02, and one last fix followed the next day. The repository has nine commits (times in UTC, all on 2026-12-02 except the last):
+The whole system was built in one session on 2026-12-02, and one fix and its loose ends followed the next day. The repository has ten commits (times in UTC, all on 2026-12-02 except the last two):
 
 | Commit | Time | What it added |
 |---|---|---|
@@ -34,6 +34,7 @@ The whole system was built in one session on 2026-12-02, and one last fix follow
 | `047aa1a` | 18:22 | Fixes for what writing these chapters found (BUG-013, BUG-014 and the first list in section 2.9) |
 | `abb55c5` | 18:35 | Fixes for what a second read of the code found (BUG-015 to BUG-018 and the second list in section 2.9) |
 | `4e9201b` | 12:39 on 2026-12-03 | The fix for a revision that widens an earthquake's circle (BUG-019) and the smaller things in section 2.10 |
+| `23fd2cd` | 18:15 on 2026-12-03 | The loose ends of that fix, at the end of section 2.10 |
 
 A bug found while a module was being written was fixed before that module was committed. So for seven of the nineteen stories there is no "before" in git: the fix is inside the commit that introduced the code. For those, the evidence is what was seen while building (an error message, a failing example, a screenshot) and the fixed code you can read today. Each such story says so, and where it quotes an old line it labels the line as reconstructed. The other twelve reached the repository, and their "before" can be read with `git show`. Where a story could be checked again for this chapter, it was: by re-running a calculation, or by running the tests against a throwaway copy of the code with the old line put back. The story says which. Nothing in the code repository was changed to do this.
 
@@ -366,7 +367,7 @@ uv run ruff check . 2>&1 | tail -2 && ... && git commit
 
 **The fix.** Commit `5a4bb11` removed the two comments, `# noqa: S105` and `# noqa: A002` (`git show 5a4bb11 -- scripts/dev_server.py`). The fix to the process is to run the gate as written. In the `Makefile` each check is its own recipe line (`uv run ruff check .` is one of the two lines of the `lint` target), and `make` stops at the first line that fails.
 
-**How the fix was proved.** Checked for this chapter on an export of each commit: at `9632248`, `ruff check .` prints the two RUF100 errors and `Found 2 errors`, and the same command followed by `| tail -2 && echo` goes on to run the `echo`. At `4e9201b` it prints `All checks passed!`, and all 187 tests pass.
+**How the fix was proved.** Checked for this chapter on an export of each commit: at `9632248`, `ruff check .` prints the two RUF100 errors and `Found 2 errors`, and the same command followed by `| tail -2 && echo` goes on to run the `echo`. At `4e9201b` and at `23fd2cd` it prints `All checks passed!`; at `23fd2cd` all 189 tests pass.
 
 The writer of [chapter 07](07-tech-stack-and-working-rules.md) then ran the gate's two lint commands on an export of every commit, with ruff 0.17.6 (the version in `uv.lock`) and each commit's own settings; chapter 07 has the full table. The run was repeated for this chapter and gave the same figures: `eb8fe0f` has 22 lint errors and 15 files that `ruff format --check` would reformat, `8b6122c` has 30 and 19, `9632248` has the 2 errors of this story, and the other six commits are clean on both counts (`4e9201b` was measured last, on its own export: `All checks passed!` and "64 files already formatted"). So three commits fail lint, not one: two from before the gate existed and one after it. `eb8fe0f` and `8b6122c` have no `Makefile`, so there was no `make check` to fail; most of their errors are lines that are too long (rule E501: 16 in the first, 23 in the second), with unused `noqa` comments and one ambiguous `pytest.raises` pattern, and all were gone by `62a99ec`, the commit that brought the `Makefile`. `9632248` is the one this story is about: the only commit made after the gate existed that does not pass it. Every commit from `5a4bb11` on is clean.
 
@@ -677,6 +678,15 @@ In the matcher, a widening is handled like a resumed fan-out. The comment in `pr
 - **D-21 lists every ledger row and the dead-letter queue.** D-21 spoke of "One row per alert delivered". The notifier writes a row for every alert it handles: sent, refused by Telegram, expired, or dropped after `/stop`, that last row written by the drop itself. D-21 now says so, and adds a line it did not have: the notification dead-letter queue keeps a job that failed three times, with "the chat id, the cell, the distance and the alert", for 14 days. It also names two edges of the `/stop` check: a `/stop` that arrives during the one request to Telegram does not stop that alert, and the check asks whether the chat is subscribed, not where.
 - **The runbook names every way into the notification dead-letter queue.** Section 5 of `docs/runbook.md` said "A job Telegram rejected three times, or three rate-limit rounds in a row." It now adds a throttled claim (`job_failed`) and a batch that ran out of time (`batch_out_of_time`), and points at GAP-16.
 - **The cover limit, and GAP-18.** The comment above `MAX_COVER_CELLS` in `src/hazards/common/geohash.py` said that about 53,000 cells "is the largest cover a valid event can have", and that a larger one "means a corrupt radius or polygon". That is true of circles only. It now calls 53,000 "the largest cover of any valid circle" and adds: "A polygon has no size limit of its own, so a very large real one could reach the cap (GAP-18)." GAP-18 is new in `docs/PROGRESS.md` (section 4).
+
+#### Loose ends closed in 23fd2cd
+
+The final reports on `4e9201b` named four things that fix still lacked. None changed who is alerted; all four are closed.
+
+- **A moving cyclone was untested and undescribed.** `_area_widened` counts a moved centre as widening, and a GDACS item carries its latest position. So a cyclone reported further along its path at the same level is matched again, and the people its 300 km circle newly reaches are told. That is the wanted behaviour, but D-07 described only a fixed point and no test used a GDACS event. D-07 now has a paragraph, "A moving cyclone", and `test_a_moving_cyclone_alerts_the_people_newly_in_its_path` moves one 250 km north: the subscriber behind it is told once, the one ahead is told when it moves, and a repeat of the same report tells nobody.
+- **The six-hour rule for a widening was checked only by hand.** `test_a_widening_after_six_hours_is_stored_but_alerts_nobody` now holds it.
+- **`matched_count` shrank.** `mark_fanned_out` replaced the count on every fan-out, so a widening kept only its own round, and the six-hour path wrote 0 over a tier that had alerted people. It now adds up (`ADD matched_count :n`). Nothing reads the number.
+- **Two wording slips.** A test docstring said "The second test below pins it" about the last test in the file, and that test was named for a "half way value", although 24.865 is stored a hair below the half; both are corrected, and the test is now `test_a_value_near_a_half_still_reads_back_as_what_the_page_chose`. Section 4 of the runbook still described the `DeadLetters` alarm as "A message failed three times"; it now adds a notification job handed back three times without being tried.
 
 ### 2.11 The bugs at a glance
 

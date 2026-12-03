@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) and [chapter 04](04-the-pipeline-and-the-ledger.md) (the queues, the three tables and the delivery ledger). [Chapter 05](05-the-bot-the-web-page-and-privacy.md) covers the two function URLs from the caller's side.
 
-Checked against commit `4e9201b` of the code repository.
+Checked against commit `23fd2cd` of the code repository.
 
 Read this first. **Nothing has been deployed.** No AWS account has run this stack and no bill exists. In this chapter, "calculated" means arithmetic on numbers in the code and in `docs/COST_PROOF.md`; "proved" means a test or the audit checks it on the synthesized template; "unproven" means only a real deploy can show it. The AWS allowances themselves were not read first-hand during the build (section 2).
 

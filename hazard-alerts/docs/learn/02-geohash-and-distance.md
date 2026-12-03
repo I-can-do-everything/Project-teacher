@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the journey of one event, and INV-3, INV-4 and INV-7).
 
-Checked against commit `4e9201b` of the code repository. Every worked number in this chapter was computed with the project's own functions, and every code excerpt matches the files at that commit. Writing this chapter found several defects in the code, and `047aa1a` is the commit that fixed them. Section 11 tells the one that mattered. A second read of the code found one more, in the limit on the size of a cover, and `abb55c5` fixed it (section 6). The last commit, `4e9201b`, corrected that limit's comment and recorded what it means for polygons as GAP-18 (sections 6 and 9).
+Checked against commit `23fd2cd` of the code repository. Every worked number in this chapter was computed with the project's own functions, and every code excerpt matches the files at that commit. Writing this chapter found several defects in the code, and `047aa1a` is the commit that fixed them. Section 11 tells the one that mattered. A second read of the code found one more, in the limit on the size of a cover, and `abb55c5` fixed it (section 6). The last commit, `4e9201b`, corrected that limit's comment and recorded what it means for polygons as GAP-18 (sections 6 and 9).
 
 ---
 

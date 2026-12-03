@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md). [Chapter 06](06-aws-and-the-zero-dollar-design.md) covers the template audit that `make check` runs.
 
-Checked against commit `4e9201b` of the code repository. Counts of tests, and the results of running the linter on older commits, come from running the tools at that commit on the build machine.
+Checked against commit `23fd2cd` of the code repository. Counts of tests, and the results of running the linter on older commits, come from running the tools at that commit on the build machine.
 
 ---
 
@@ -150,7 +150,7 @@ The plan defines the system by seven invariants, each with a named test (T-COST-
 
 ### 4.3 How this project does it
 
-At this commit `uv run pytest` collects 187 tests in three folders: `tests/unit/` (79: geo-maths, feed adapters, the web page), `tests/integration/` (12: the bot conversation, the web API, the Gate B drill) and `tests/invariants/` (96: one file per invariant). The two newest are in `tests/invariants/test_dedupe.py` and came with the last commit, `4e9201b`: they prove that a revised earthquake whose circle grows reaches the people newly inside it (BUG-019 in [chapter 08](08-bugs-and-known-gaps.md)). The settings in `pyproject.toml`:
+At this commit `uv run pytest` collects 189 tests in three folders: `tests/unit/` (79: geo-maths, feed adapters, the web page), `tests/integration/` (12: the bot conversation, the web API, the Gate B drill) and `tests/invariants/` (98: one file per invariant). The four newest are in `tests/invariants/test_dedupe.py`. Two came with `4e9201b` and prove that a revised earthquake whose circle grows reaches the people newly inside it (BUG-019 in [chapter 08](08-bugs-and-known-gaps.md)); two came with the last commit, `23fd2cd`, and hold the six-hour rule for such a widening and follow a cyclone that GDACS reports at a new position. The settings in `pyproject.toml`:
 
 ```toml
 addopts = "-q --strict-markers"
@@ -299,7 +299,7 @@ check: lint type secrets test  ## the only gate: run before every push
 	@echo "make check: all green"
 ```
 
-Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), and all 187 tests, which include the audit of the template synthesized in process. make stops at the first step that fails, so "all green" is printed only if all four passed.
+Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), and all 189 tests, which include the audit of the template synthesized in process. make stops at the first step that fails, so "all green" is printed only if all four passed.
 
 | Target | What it does |
 |---|---|
@@ -499,6 +499,7 @@ With no CI, a check is a command a person runs and whose result a person reads. 
 The history at this commit, oldest last:
 
 ```text
+23fd2cd Close the loose ends of the widening fix
 4e9201b Alert the people a widened circle newly reaches
 abb55c5 Fix what the second read of the code found
 047aa1a Fix what writing the teaching chapters found
@@ -510,7 +511,7 @@ abb55c5 Fix what the second read of the code found
 eb8fe0f Scaffold, geo-math, feed adapters and pipeline handlers
 ```
 
-Nine commits: the first eight on 2026-12-02, the last on 2026-12-03. The bodies carry the reasons. The second, for instance, records why floods are identified by episode: "The drill showed that a flood identified by ISO week alerts twice across a week boundary" (BUG-003). The sixth explains a change by its consequence: "A batch of ten sends, each allowed eight seconds, could outlast the notifier's thirty." The last three list what was found while these chapters were being written. `047aa1a` begins "Reading the code to teach it turned up six things." `abb55c5` begins "The chapter writers read every module to teach it and reported what did not hold up", and lists, among others, a GDACS bookmark saved before its events were on the queue, an alert already queued that was still sent after `/stop`, and a 1,000 km circle at a pole that exceeded the cover limit (BUG-015, BUG-016 and BUG-018 in [chapter 08](08-bugs-and-known-gaps.md)). `4e9201b` names its bug in the first lines of the body: "A revision that stays in its tier but makes the circle larger (M 6.5 to M 7.5 is a warning both times; 39 km becomes 106 km) never matched again, so everyone between the two circles was missed." (BUG-019.)
+Ten commits: the first eight on 2026-12-02, the last two on 2026-12-03. The bodies carry the reasons. The second, for instance, records why floods are identified by episode: "The drill showed that a flood identified by ISO week alerts twice across a week boundary" (BUG-003). The sixth explains a change by its consequence: "A batch of ten sends, each allowed eight seconds, could outlast the notifier's thirty." The last three list what was found while these chapters were being written. `047aa1a` begins "Reading the code to teach it turned up six things." `abb55c5` begins "The chapter writers read every module to teach it and reported what did not hold up", and lists, among others, a GDACS bookmark saved before its events were on the queue, an alert already queued that was still sent after `/stop`, and a 1,000 km circle at a pole that exceeded the cover limit (BUG-015, BUG-016 and BUG-018 in [chapter 08](08-bugs-and-known-gaps.md)). `4e9201b` names its bug in the first lines of the body: "A revision that stays in its tier but makes the circle larger (M 6.5 to M 7.5 is a warning both times; 39 km becomes 106 km) never matched again, so everyone between the two circles was missed." (BUG-019.)
 
 Now the lint record. For this chapter each commit was exported to a scratch folder and ruff (0.17.6, the version in `uv.lock`) was run on it with that commit's own settings:
 
@@ -525,6 +526,7 @@ Now the lint record. For this chapter each commit was exported to a scratch fold
 | `047aa1a` | clean | clean | yes |
 | `abb55c5` | clean | clean | yes |
 | `4e9201b` | clean | clean (64 files) | yes |
+| `23fd2cd` | clean | clean (64 files) | yes |
 
 The first two commits predate the gate: the `Makefile` and `make check` arrive in the third, which is also the first clean one. The fourth is the instructive one. `make check` existed, and a commit with two lint errors was made anyway. Both are rule `RUF100` in `scripts/dev_server.py`: a `# noqa` comment that silences nothing. The next commit removes the two comments.
 
