@@ -2,26 +2,26 @@
 
 What you will learn:
 
-- The fourteen defects recorded during the build and the reviews after it, each told as a story: what went wrong, how it was found, why it mattered, the fix and the proof
+- The eighteen defects recorded during the build and the reviews after it, each told as a story: what went wrong, how it was found, why it mattered, the fix and the proof
 - Which of them reached the repository and which were caught before the faulty version was ever committed, and what counts as evidence in each case
 - How a property test, a replay of real history and a review of "what do the tests not exercise" each found a bug that ordinary tests missed
-- Why several of the fourteen are about the checks themselves (a test, an audit, a lint command) and not about the product, and how writing these chapters found three more
+- Why several of the eighteen are about the checks themselves (a test, an audit, a lint command) and not about the product, and how two readings of the code for these chapters found six more
 - The two Gate B findings that are not bugs, and the six places where calling the real feeds overturned the build plan
-- The fourteen known gaps, exactly as the code repository lists them, with what closes each one
+- The seventeen known gaps, exactly as the code repository lists them, with what closes each one
 - The four decisions that wait for you before a public launch
 - The lessons to carry to other projects
 
 Before this, read: [chapter 01](01-the-big-picture.md) (what the system is). The stories lean on [chapter 02](02-geohash-and-distance.md), [chapter 03](03-the-feeds.md), [chapter 04](04-the-pipeline-and-the-ledger.md), [chapter 05](05-the-bot-the-web-page-and-privacy.md), [chapter 06](06-aws-and-the-zero-dollar-design.md) and [chapter 07](07-tech-stack-and-working-rules.md).
 
-Checked against commit `047aa1a` of the code repository.
+Checked against commit `abb55c5` of the code repository.
 
 ---
 
 ## 1. How bugs are recorded here
 
-The code repository keeps no bug register, so this chapter is the register. Bugs are numbered `BUG-001` to `BUG-014`. Known gaps keep the numbers they have in the code repository's `docs/PROGRESS.md`, `GAP-01` to `GAP-14`. Decisions keep their numbers from `docs/DECISIONS.md`, `D-01` to `D-20`.
+The code repository keeps no bug register, so this chapter is the register. Bugs are numbered `BUG-001` to `BUG-018`. Known gaps keep the numbers they have in the code repository's `docs/PROGRESS.md`, `GAP-01` to `GAP-17`. Decisions keep their numbers from `docs/DECISIONS.md`, `D-01` to `D-21`.
 
-The whole system was built in one session on 2026-12-02. The repository has seven commits, all from that day (times in UTC):
+The whole system was built in one session on 2026-12-02. The repository has eight commits, all from that day (times in UTC):
 
 | Commit | Time | What it added |
 |---|---|---|
@@ -31,9 +31,10 @@ The whole system was built in one session on 2026-12-02. The repository has seve
 | `9632248` | 14:10 | The web page |
 | `5a4bb11` | 14:17 | The documents: decisions, API notes, cost proof, runbook, progress |
 | `1f9b81d` | 18:05 | One fix found in review (BUG-011) |
-| `047aa1a` | 18:22 | Fixes for what writing these chapters found (BUG-013, BUG-014 and section 2.8) |
+| `047aa1a` | 18:22 | Fixes for what writing these chapters found (BUG-013, BUG-014 and the first list in section 2.9) |
+| `abb55c5` | 18:35 | Fixes for what a second read of the code found (BUG-015 to BUG-018 and the second list in section 2.9) |
 
-A bug found while a module was being written was fixed before that module was committed. So for seven of the fourteen stories there is no "before" in git: the fix is inside the commit that introduced the code. For those, the evidence is what was seen while building (an error message, a failing example, a screenshot) and the fixed code you can read today. Each such story says so, and where it quotes an old line it labels the line as reconstructed. The other seven reached the repository, and their "before" can be read with `git show`. Where a story could be checked again for this chapter, it was: by re-running a calculation, or by running the tests against a throwaway copy of the code with the old line put back. The story says which. Nothing in the code repository was changed to do this.
+A bug found while a module was being written was fixed before that module was committed. So for seven of the eighteen stories there is no "before" in git: the fix is inside the commit that introduced the code. For those, the evidence is what was seen while building (an error message, a failing example, a screenshot) and the fixed code you can read today. Each such story says so, and where it quotes an old line it labels the line as reconstructed. The other eleven reached the repository, and their "before" can be read with `git show`. Where a story could be checked again for this chapter, it was: by re-running a calculation, or by running the tests against a throwaway copy of the code with the old line put back. The story says which. Nothing in the code repository was changed to do this.
 
 Keep one more thing in mind through the whole chapter. Nothing has been deployed to AWS and no message has been sent to Telegram (GAP-02). Every sentence below about what Lambda, SQS, CloudFormation or Telegram "would have done" is reasoned from how those services are documented to behave. None of it was observed.
 
@@ -364,7 +365,9 @@ uv run ruff check . 2>&1 | tail -2 && ... && git commit
 
 **The fix.** Commit `5a4bb11` removed the two comments, `# noqa: S105` and `# noqa: A002` (`git show 5a4bb11 -- scripts/dev_server.py`). The fix to the process is to run the gate as written. In the `Makefile` each check is its own recipe line (`uv run ruff check .` is one of the two lines of the `lint` target), and `make` stops at the first line that fails.
 
-**How the fix was proved.** Checked for this chapter on an export of each commit: at `9632248`, `ruff check .` prints the two RUF100 errors and `Found 2 errors`, and the same command followed by `| tail -2 && echo` goes on to run the `echo`. At `047aa1a` it prints `All checks passed!`, and all 177 tests pass.
+**How the fix was proved.** Checked for this chapter on an export of each commit: at `9632248`, `ruff check .` prints the two RUF100 errors and `Found 2 errors`, and the same command followed by `| tail -2 && echo` goes on to run the `echo`. At `abb55c5` it prints `All checks passed!`, and all 185 tests pass.
+
+The writer of [chapter 07](07-tech-stack-and-working-rules.md) then ran the gate's two lint commands on an export of every commit, with ruff 0.17.6 (the version in `uv.lock`) and each commit's own settings; chapter 07 has the full table. The run was repeated for this chapter and gave the same figures: `eb8fe0f` has 22 lint errors and 15 files that `ruff format --check` would reformat, `8b6122c` has 30 and 19, `9632248` has the 2 errors of this story, and the other five commits are clean on both counts. So three commits fail lint, not one: two from before the gate existed and one after it. `eb8fe0f` and `8b6122c` have no `Makefile`, so there was no `make check` to fail; most of their errors are lines that are too long (rule E501: 16 in the first, 23 in the second), with unused `noqa` comments and one ambiguous `pytest.raises` pattern, and all were gone by `62a99ec`, the commit that brought the `Makefile`. `9632248` is the one this story is about: the only commit made after the gate existed that does not pass it. Every commit from `5a4bb11` on is clean.
 
 **Lesson.** Never judge a check by output that passed through a pipe. A pipe keeps the words and throws away the verdict. Run the one command that is the gate (`make check`) and let its exit status decide.
 
@@ -402,7 +405,7 @@ The jobs not reached are returned as batch item failures, the same mechanism tha
 
 ### 2.7 Found while writing these chapters, fixed in 047aa1a
 
-Writing a chapter means checking every sentence against the code. The writers of [chapter 02](02-geohash-and-distance.md) and of this chapter found the two bugs below and the smaller things in section 2.8 that way.
+Writing a chapter means checking every sentence against the code. The writers of [chapter 02](02-geohash-and-distance.md) and of this chapter found the two bugs below and the first list of smaller things in section 2.9 that way.
 
 #### BUG-013. The rounding allowance covered circles but not polygons
 
@@ -444,18 +447,164 @@ A worked case, computed for this chapter: take a square whose eastern edge is at
 
 **Lesson.** Where a formula feeds a validated field, make the two ranges meet. Otherwise the validator turns the extreme case into the dropped case. And work a formula out at the ends of its range, not only at typical values.
 
-### 2.8 Smaller things the same review found
+### 2.8 Found in a second read of the code, fixed in abb55c5
 
-These came out of the same reading by the writers of chapters 02 and 08. None changed what the system does for a subscriber, so they are listed without full stories. All are in `047aa1a`.
+When the chapters had been written against `047aa1a`, each writer read the modules again to check every sentence, and reported what did not hold up. The commit message of `abb55c5` begins "The chapter writers read every module to teach it and reported what did not hold up." Four of the findings were bugs, told below; the rest are the second list in section 2.9. All four reached the repository: three were there from the first commit, `eb8fe0f`, and BUG-017 from `62a99ec`, where the stack arrived. For this chapter each was checked again on a `git archive` export of the code in a scratch folder, by putting the old code back and running the new test. Nothing in the code repository was changed to do this.
+
+#### BUG-015. The GDACS bookmark was saved before its events were on the queue
+
+**What went wrong.** [Chapter 03](03-the-feeds.md) explains how the poller reads GDACS. The RSS feed is one static file, and the server sends an `ETag` with it, a fingerprint of that version of the file. The poller keeps the fingerprint as a bookmark and sends it back on the next poll in an `If-None-Match` header; if the file has not changed, GDACS answers `304 Not Modified` with no body, and the poller has nothing to do. The first version saved the new bookmark inside `_poll_gdacs`, the moment the feed had been read, before `run` put the events on the raw queue.
+
+`src/hazards/handlers/poll_feeds.py` before the fix, at `047aa1a`:
+
+```python
+def _poll_gdacs(deps: Deps, now: datetime) -> FeedResult:
+    state = deps.repo.get_feed_state("gdacs")
+    result, etag = gdacs.fetch(deps.http, now, state.get("etag"))
+    if etag and etag != state.get("etag"):
+        deps.repo.put_feed_state("gdacs", etag=etag)
+    return result
+```
+
+The events go on the queue afterwards, in `enqueue`, which calls `send_message_batch` ten events at a time and counts the entries the queue accepts. SQS can refuse some entries of a batch (it lists them under `Failed`), or the call can raise. Either way the bookmark was already saved. The next poll sent the new fingerprint, GDACS answered 304, and the poller concluded that there was nothing new. The refused events were not on the queue, and they would not be read again until GDACS changed the file, and its fingerprint with it.
+
+**How it was found.** By the writer of chapters 03 and 04, reading the code to teach it. No test failed: every test queue accepted every message, so the step after the bookmark never failed in a test.
+
+Reproduced for this chapter on an export of `abb55c5` with the old `poll_feeds.py` put back. The saved GDACS fixture was served with the fingerprint `"v1"` and a stand-in queue refused every entry: the first poll read 13 events, enqueued 0, and saved `"v1"` all the same. With the real queue back, and the fake server answering 304 as GDACS does for a file that has not changed, the second and third polls each sent `If-None-Match: "v1"`, got the 304 and read 0 events. Thirteen events were read once, refused once, and never asked for again.
+
+**Why it mattered.** The other three feeds recover by themselves. USGS is asked every time for each quake updated in the last 30 minutes (`USGS_UPDATED_WINDOW_MINUTES`, three of its 10-minute poll periods), so a quake the queue refused is fetched again at the next poll. The weather and flood feeds keep no bookmark and read the forecast afresh at every poll. GDACS was the one feed where a single failed enqueue was remembered as success, and it is the only feed for cyclones and volcanoes. When the file did change, the whole feed would be read again and the lost events enqueued then, if they were still in it and still young enough to alert (6 hours for an earthquake, 24 for a cyclone or a volcano, 48 for a river flood: `ALERT_MAX_AGE_HOURS` in `src/hazards/common/config.py`). Nothing in the repository records how often GDACS changes its file. Nor would anything have reported the loss as a loss: `raw_enqueue_failed` and the `FeedFailures` metric record the refusal, and after that every poll logged an ordinary, successful "not modified". As with every AWS behaviour in this chapter, SQS refusing entries has not been observed: the code handles the response shape the API documents.
+
+**The fix.** Saving the bookmark is now a commit: a function that `_poll_gdacs` hands back instead of calling. Its return type is `tuple[FeedResult, Commit | None]`, and where it used to save the fingerprint it now returns `result, lambda: deps.repo.put_feed_state("gdacs", etag=etag)`. `run` calls the commit only when the queue has accepted every event.
+
+`src/hazards/handlers/poll_feeds.py`, in `run`, straight after the events are sent:
+
+```python
+        sent = enqueue(deps, result.events) if result.events else 0
+        if commit is not None:
+            if sent == len(result.events):
+                commit()
+            else:
+                log("feed_bookmark_held", feed=feed, enqueued=sent, events=len(result.events))
+```
+
+`_poll` now returns a pair for every feed, with `None` as the commit for the three feeds that keep no bookmark. If `send_message_batch` raises, `run` stops before reaching the commit, so the bookmark is not saved in that case either. Holding the bookmark costs one full download of the feed at the next poll, and any events that did reach the queue the first time are read again and dropped by the matcher as repeats ([chapter 04](04-the-pipeline-and-the-ledger.md)).
+
+**How the fix was proved.** `test_the_gdacs_bookmark_is_saved_only_after_the_events_are_queued` in `tests/invariants/test_dlq.py` serves the same fixture with the fingerprint `"v1"` behind a queue that refuses every entry. The first poll reads 13 events, enqueues 0 and leaves no bookmark. With the real queue back, the second poll sends no `If-None-Match` header, reads the feed in full and enqueues all 13, and only then is `"v1"` saved. The third poll asks "has it changed?" and gets the 304. Checked for this chapter: with the old `poll_feeds.py` put back in a throwaway copy, the test fails at its first check, because `"v1"` is already saved. Not proved: how the real SQS and GDACS behave, because nothing has been deployed.
+
+**Lesson.** A bookmark says "everything up to here is done". Save it as the last step of the work it marks, and only when that work succeeded. Saved any earlier, a failure in between is remembered as a success.
+
+#### BUG-016. An alert already queued was still sent after /stop
+
+**What went wrong.** INV-7 in the plan says that `/stop` "deletes the subscriber record immediately". `/stop` did that: the subscriber item, the pointer from the chat and the cell's count are removed in one transaction ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). But an alert travels in two stages ([chapter 04](04-the-pipeline-and-the-ledger.md)). The matcher finds the subscribers and puts one job per person on the notification queue. The job carries what the notifier needs (the chat id, the language, the distance), so that the notifier can send without looking the subscriber up. A job made before `/stop` and taken from the queue after it was therefore sent. Nothing between the two stages asked whether the person still wanted alerts.
+
+**How it was found.** By the writer of chapters 05 to 07, reading the code to teach what `/stop` deletes. The test of INV-7 at the time, `test_t_unsub_1_stop_deletes_the_record_immediately` in `tests/invariants/test_privacy.py`, checked that the record was gone and that the next event in that place alerted nobody. It never had a job waiting on the queue at the moment of `/stop`. Its docstring also said "after /stop nothing about the subscriber is left", which was not true either (D-21, below).
+
+**Why it mattered.** Moments earlier the person was told "You are unsubscribed and your location has been deleted." (`stopped` in `src/hazards/templates/en.py`), and then an alert arrives. In the reproduction for this chapter (below), the alert that arrived ends with the line "Send /stop to unsubscribe." Usually a job waits on the queue for seconds. But the wait is longest in exactly the events that reach many people: D-02 estimates that an alert to 5,000 subscribers takes about forty minutes to drain, and a job may wait up to three hours (`JOB_MAX_QUEUE_HOURS`) before the notifier drops it as expired. Someone who sends `/stop` in the middle of a large alert, perhaps because of it, could still receive it.
+
+**The fix.** The notifier asks, immediately before every send, whether the chat is still subscribed. The new method `is_subscribed` in `src/hazards/common/dynamo.py` is "One consistent read of the chat's pointer item": a `get_item` on the chat's pointer key with `ConsistentRead=True`, reading only the key (`ProjectionExpression="PK"`), that returns whether the item exists.
+
+`src/hazards/handlers/send_telegram.py`, in `process_job`, after the claim and the expiry check and before the alert is rendered:
+
+```python
+    if not deps.repo.is_subscribed(job.chat_id):
+        # They sent /stop after this job was queued. /stop means stop.
+        deps.repo.finish_delivery(**ledger, status="unsubscribed", now=now)
+        log("alert_dropped_unsubscribed", hazard_id=job.event.hazard_id)
+        return "done"
+```
+
+The pointer is the item `/stop` deletes, so it is the one to read. The read is consistent (certain to see the latest write) because a `/stop` acknowledged a moment ago must already count; an eventually consistent read could still see the pointer. `"unsubscribed"` is a new final status in the ledger, beside `sent`, `undeliverable` and `expired`. The cost is one read of one small item per send, on the subscribers table.
+
+The check asks whether the chat is subscribed, not where: a person who moved their place after the job was queued still receives the alert for the old place. And it does not make `/stop` erase everything. The delivery ledger rows stay for 14 days and the log lines for 7, under an id derived from the chat id. That is what D-21, new in `abb55c5`, sets out (section 5).
+
+**How the fix was proved.** `test_t_unsub_1_an_alert_already_queued_is_not_sent_after_stop` in `tests/invariants/test_privacy.py` subscribes the test chat and a neighbour in Karachi, runs a magnitude 5.4 quake through the matcher so that two jobs wait on the notification queue, and then sends `/stop` from the test chat. When the notifier runs, the stopped chat receives no earthquake alert, the neighbour receives one, both the queue and its dead-letter queue are empty, and the stopped chat's ledger row says `unsubscribed`. Checked for this chapter: with the old `send_telegram.py` put back in a throwaway copy, the test fails, and the stopped chat's messages contain the advisory, ending "Send /stop to unsubscribe." Not proved: the real DynamoDB read, because nothing has been deployed.
+
+**Lesson.** A message on a queue is a snapshot of the moment it was made. Before acting on it, check whatever may have changed since and matters to the action; here, whether the person still wants to hear from you.
+
+#### BUG-017. The API cache policy did not accept compressed encodings
+
+**What went wrong.** [Chapter 06](06-aws-and-the-zero-dollar-design.md) explains the CloudFront distribution in front of the web page and its API. Both of its behaviours say `compress=True`. The `/api/*` behaviour uses a cache policy of its own, `ApiCache` in `infra/stack.py`, so that CloudFront honours the function's `Cache-Control` for five minutes at most. That policy did not enable the gzip and brotli encodings. CloudFront compresses what a cache policy caches only when the policy enables those encodings, whatever the behaviour's own `compress` setting says. So the list of hazards that the map loads would have left CloudFront uncompressed.
+
+That rule is the one fact in these four stories that was not checked in this build. It came from the chapter writer's knowledge of AWS, not from an AWS page read here, and the comment added with the fix repeats it.
+
+**How it was found.** By the writer of chapters 05 to 07, reading `infra/stack.py` to teach the distribution. Nothing during the build could have shown it: the development server, `scripts/dev_server.py`, compresses the API's answers itself whenever the browser accepts gzip.
+
+**Why it mattered.** Measured for this chapter with the development server's data (the saved feed fixtures pushed through the real pipeline, 37 hazards): the answer to `/api/hazards/recent` is 15,478 bytes as the function sends it, and 2,506 bytes after Python's gzip, about a sixth. The page is meant for phones on slow connections. The Lighthouse result in `docs/PROGRESS.md`, a page weight of 148 KiB, was measured against `make web-dev`, "which compresses and caches as CloudFront will", and with the old policy CloudFront would not have. It would not have cost money: the free allowance for CloudFront is 1 TB out a month (`docs/COST_PROOF.md`), and that allowance is itself one of the claims not yet read first-hand (GAP-03).
+
+**The fix.** Two settings on the policy, with the reason beside them.
+
+`infra/stack.py`, in the `ApiCache` cache policy:
+
+```python
+            # Without these two, CloudFront does not compress what this policy
+            # caches, whatever the behaviour's own compress setting says.
+            enable_accept_encoding_gzip=True,
+            enable_accept_encoding_brotli=True,
+```
+
+**How the fix was proved.** Only the template is proved. `test_api_responses_are_compressed_at_the_edge` in `tests/invariants/test_cost.py` reads the synthesized template and asserts that the policy has `EnableAcceptEncodingGzip` and `EnableAcceptEncodingBrotli` both `True`, and a `MaxTTL` of 300. Checked for this chapter: with the two lines removed in a throwaway copy, the test fails with `assert False is True`, because the template then says false. What CloudFront does with the template, and the rule itself, are unproven until a deploy: the check then is one request to the API that sends `Accept-Encoding: gzip`, and a look at the answer's `Content-Encoding` (GAP-02).
+
+**Lesson.** When a service has two switches for one behaviour, a setting in one place can be quietly overruled by the other. Check both, then check the result on the real service: a template proves what you asked for, not what you will get.
+
+#### BUG-018. A 1,000 km circle at a pole needed more cells than the limit
+
+**What went wrong.** [Chapter 02](02-geohash-and-distance.md) explains the cover, the list of precision-4 cells an event's area touches. `cells_covering_circle` in `src/hazards/common/geohash.py` refuses to list more than `MAX_COVER_CELLS` cells and raises `CoverTooLargeError` instead, as a guard against a corrupt radius. At `047aa1a` the limit was 50,000. Its comment said that the largest circle the event model allows, 1,000 km, needs about 4,300 cells at the equator and about 8,500 at 60 degrees north, and that "a cover beyond the cap means a corrupt radius or polygon, not a real event" (the lines marked `-` below).
+
+A precision-4 cell is a fixed slice of longitude, and lines of longitude meet at the poles. Near a pole the cells are narrow, so a circle needs many more of them, and a circle centred on a pole reaches every longitude. Computed for this chapter with `cells_covering_circle` and the radius the matcher uses (the event's radius plus the 0.8 km rounding allowance), a 1,000 km circle needs 4,288 cells centred on the equator, 8,522 at 60° N, 48,704 at 85° N, 50,290 at 86° N and 53,248 centred on either pole. From about 85.8 degrees to the pole, north or south, the largest radius the event model accepts raised `CoverTooLargeError`. The largest valid event was treated as a corrupt one, which is exactly what the comment said could not happen. The comment's figures were themselves a correction made in `047aa1a` (the first list in section 2.9), and that correction stopped at the latitudes it named.
+
+**How it was found.** By the writer of this chapter, reading the corrected comment again after `047aa1a`: it named the equator and 60 degrees north, and the question left was what the largest circle needs where the cells are narrowest.
+
+**Why it mattered.** In the matcher, `process_event` in `src/hazards/handlers/match_and_dedupe.py` claims the event and then calls `event.affected_cells()`, which is where the error is raised. The message fails, is tried again, and after three receives goes to the dead-letter queue, with nobody alerted. Reproduced for this chapter on an export with the old limit put back: a magnitude 9.8 quake at 89.5° N and one subscriber at 88.0° N, 10.0° E. Each of the three attempts logged `raw_message_failed` with "CoverTooLargeError: circle of 1000.8 km at (89.5, 0.0) is too large", the message ended in the raw dead-letter queue, and no alert was sent. With the limit at 60,000 the same run sends one alert.
+
+To say it plainly: this needs a magnitude of about 9.8 near a pole. A 1,000 km radius needs magnitude 9.77 or more (BUG-014), and its centre must be within about 4.2 degrees of a pole. At the pole itself the limit was already crossed from magnitude 9.70, a radius of 937 km. The largest quake ever recorded was 9.5 (the comment in `src/hazards/common/config.py`), and GDACS circles are at most 300 km (`GDACS_RADIUS_KM`). The dead-letter alarm would at least have told you. So the practical risk was close to nothing. It was worth fixing because the guard made a promise the code did not keep, the same kind of fault as BUG-014 one commit earlier, and a guard that is wrong at the extreme is wrong exactly when the extreme comes.
+
+**The fix.** A higher limit, and a comment that covers the whole Earth.
+
+`src/hazards/common/geohash.py` (`git show abb55c5`):
+
+```diff
+ # Refuse to enumerate covers bigger than this. The largest circle the event
+ # model allows (1,000 km) needs about 4,300 cells at the equator and about
+-# 8,500 at 60 degrees north; a cover beyond the cap means a corrupt radius or
+-# polygon, not a real event.
+-MAX_COVER_CELLS = 50_000
++# 8,500 at 60 degrees north. Centred on a pole it reaches every longitude and
++# needs about 53,000, which is the largest cover a valid event can have. A
++# cover beyond the cap means a corrupt radius or polygon, not a real event.
++MAX_COVER_CELLS = 60_000
+```
+
+**How the fix was proved.** `test_the_largest_valid_event_can_be_covered_anywhere_on_earth` in `tests/unit/test_geo.py` covers a circle of `1000.0 + ROUNDING_SLACK_KM` centred at latitudes 0, 60, 85, 90 and -90, and asserts that the largest cover is within `MAX_COVER_CELLS` and that the two poles need the same number, more than 60 degrees, which needs more than the equator. Its last two lines check that the guard still guards: `geohash.cells_covering_circle(90.0, 0.0, 1300.0)` must raise `CoverTooLargeError`. Checked for this chapter: with the limit set back to 50,000 in a throwaway copy, the test fails with `CoverTooLargeError: circle of 1000.8 km at (90.0, 0.0) is too large`.
+
+**Lesson.** A limit that guards against bad data must sit above the largest good data, everywhere good data can occur. Work the extreme out over the whole domain, here the whole Earth with its poles, and not only over the examples in a comment.
+
+### 2.9 Smaller things the two reviews found
+
+None of these changed whether a subscriber is alerted in an ordinary case, so they are listed without full stories.
+
+**Found while writing the chapters, fixed in `047aa1a`.** These came out of the reading by the writers of chapters 02 and 08.
 
 - **A test with the wrong expected value.** `test_haversine_known_distances` pinned Karachi to Islamabad at 1143.6 km with a tolerance of 1 km. The function gives 1142.74. The tolerance was wide enough to let the wrong figure pass. The test now expects 1142.74 within 0.01.
-- **Two comments with wrong figures.** A test comment gave a cell near the Hindu Kush as about 690 km²; at that latitude it is about 614. The comment on `MAX_COVER_CELLS` spoke of a largest circle of 500 km and about 1,400 cells; the model allows 1,000 km, which needs about 4,300 cells at the equator and about 8,500 at 60 degrees north.
+- **Two comments with wrong figures.** A test comment gave a cell near the Hindu Kush as about 690 km²; at that latitude it is about 614. The comment on `MAX_COVER_CELLS` spoke of a largest circle of 500 km and about 1,400 cells; the model allows 1,000 km, which needs about 4,300 cells at the equator and about 8,500 at 60 degrees north. The correction stopped there, short of the poles, which is where BUG-018 was.
 - **A helper nothing called.** `neighbours_within` in `geohash.py` was removed.
 - **The poller's timeout comment.** It now states its assumption: 140 seconds is the worst case for up to 50 river cells, with one more forecast request per further 50, and a run that is cut off loses nothing because profiles are saved one by one.
 - **Two distances in `docs/DECISIONS.md`.** D-11 gave Chitral and Peshawar as 130 and 300 km from the Gate B earthquake. From the coordinates the test uses they are 116 and 282 (section 3.2).
 - **The poles.** The generated latitudes in the geo property tests stopped at 89.9 degrees. They now reach 90, and `test_circles_at_the_exact_poles_are_covered` was added. No failure at the poles was recorded.
 
-### 2.9 The bugs at a glance
+**Found in the second read, fixed in `abb55c5`.** These came from the same reading as BUG-015 to BUG-018.
+
+- **A revision inside one tier never reached the map.** When a known event came back at a tier already fanned out, `claim_event` in `src/hazards/common/dynamo.py` answered `"duplicate"` and wrote nothing except, when it was close, a later expiry. So a quake revised from 5.6 to 5.9, both watch, stayed on the public map as "M 5.6". Staying silent is right for alerts (INV-4: the same tier does not alert twice); keeping the old figure on the map is not. `claim_event` now calls `_refresh_event`, which updates the title, the figures (`metrics_json`) and the place when the title or the figures changed, and pushes the expiry out when it is close; a re-poll with nothing new writes nothing. The extended `test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent` in `tests/invariants/test_dedupe.py` checks that the stored title becomes "M 5.9 - test earthquake" and that the figures say 5.9. Checked for this chapter: with the refresh turned off in a throwaway copy, the test fails on the title. Two limits of the fix were also found while checking it. The test's last check, that a re-poll with nothing new writes nothing, compares the table's item count, which an update does not change: with the refresh made to write every time, the test still passes. And the refresh does not touch the radius. A quake revised from 6.5 to 7.5, both warning, is stored as "M 7.5" with the 39.4 km radius that 6.5 gives, where 7.5 gives 105.9 km, so the map draws the smaller circle; and nobody between those two distances is alerted, because the tier did not change. D-15 now says that a rise into a higher tier more than six hours after the quake alerts nobody; neither it nor `docs/PROGRESS.md` mentions the radius inside a tier.
+- **The 2022 Sukkur maximum had the wrong date.** D-10 in `docs/DECISIONS.md` and `docs/API_NOTES.md` dated the model's 2022 peak at Sukkur to 28 August, and section 3.1 of this chapter repeated it. The fixture `tests/fixtures/flood/sukkur_history_1984_2025.json` has the year's largest value, 13,613 m³/s, on 7 July; 28 August, at the height of the floods, has 13,396. Both documents now give both dates. The finding of section 3.1 stands either way: both values are below the 2-year level of 15,985.
+- **One ledger write per alert, in fact two.** D-02 and `docs/adr/0002-claim-send-record.md` said that every alert costs one write to `Deliveries`. The notifier makes two, the claim and then the outcome ([chapter 04](04-the-pipeline-and-the-ledger.md)). At the table's 4 write units that halves the steady pace of a large alert, to about 2 alerts a second once the burst allowance is spent. D-02 now estimates about four minutes for 1,000 subscribers and about forty for 5,000, and says that none of it is measured.
+- **The LambdaErrors alarm's description.** It said "A function failed three times within fifteen minutes." The alarm in `infra/alarms.py` adds up the errors of all functions in five-minute periods and fires when any one period reaches three (`threshold=3`, `evaluation_periods=3`, `datapoints_to_alarm=1`). The description now reads "Three or more function errors within five minutes.", and the table in `docs/runbook.md` says "Three or more function errors, all functions together, inside one five-minute period".
+- **The redrive had no test.** `redrive` in `src/hazards/handlers/dlq_redrive.py`, the function behind `make redrive`, was never called by a test. `test_redrive_starts_a_move_for_each_dead_letter_queue` in `tests/invariants/test_dlq.py` checks that it starts one message move per dead-letter queue with no destination, so that SQS returns each message to the queue it came from. The test uses a recording stand-in for SQS; no move has run on AWS.
+- **The test tables were more generous than the deployed index.** The public map reads the `RecentEvents` index, which in `infra/stack.py` carries 13 named attributes. The test tables in `tests/support.py` projected `ALL`, so a field the map started to read but the index did not carry would have passed every test and been missing in production. Both now use one tuple, `RECENT_INDEX_ATTRIBUTES` in `src/hazards/common/dynamo.py`, and `test_the_index_carries_every_field_the_public_feed_reads` in `tests/invariants/test_cost.py` checks the template against it.
+- **Two timeouts tied only by a comment.** A delivery claim goes stale after 120 seconds (`DELIVERY_CLAIM_STALE_SECONDS` in `src/hazards/common/config.py`), and the comment there says this must stay below the notification queue's visibility timeout, 180 seconds, so that a redelivered job always finds a crashed run's claim stale. If the order were reversed, the retry would find the dead run's claim still fresh and give up, three times, into the dead-letter queue. Nothing checked it. `test_a_redelivered_job_always_finds_an_abandoned_claim_stale` in `tests/invariants/test_cost.py` now reads both numbers, the stale time from the configuration and the timeout from the template, and also checks that the timeout is at least six times the notifier's and that one slow send fits inside the notifier's time.
+- **A log line that could quote a person.** When the webhook failed on an update from Telegram, `telegram_update_failed` in `src/hazards/handlers/subscription_api.py` logged the exception as its type and its message. A message can quote what the person typed or shared, and log lines are kept for 7 days (D-21). It now logs the type only. `job_failed` in the notifier and `raw_message_failed` in the matcher still log the message; they handle jobs and events, not what a person sends.
+
+The same commit also corrected figures in comments and documents (a queue trigger polls an idle queue about 670,000 times a month, not 648,000; the functions have 256 MB, not 128; USGS publishes a quake 12 to 20 minutes after it happens, not 10 to 20), and made `make web` refuse to run without `BOT_USERNAME`.
+
+### 2.10 The bugs at a glance
 
 | ID | Bug | Found by | Fixed in | Reached the repository |
 |---|---|---|---|---|
@@ -469,10 +618,14 @@ These came out of the same reading by the writers of chapters 02 and 08. None ch
 | BUG-010 | `{"feeds": []}` polled every feed; an unknown name failed the run | Writing the drill command | 62a99ec | The `or` line yes, in eb8fe0f and 8b6122c |
 | BUG-007 | A Leaflet tooltip would parse feed text as HTML | Review of feed text reaching the page | 9632248 | The tooltip no; an untrue comment yes, until 047aa1a |
 | BUG-008 | Dates and coordinates reordered in right-to-left text | A screenshot | 9632248 | No |
-| BUG-009 | A lint failure passed a check that ran through a pipe | The linter's own output, after the commit | 5a4bb11 | Yes, in 9632248 |
+| BUG-009 | A lint failure passed a check that ran through a pipe | The linter's own output, after the commit | 5a4bb11 | Yes, in 9632248 (eb8fe0f and 8b6122c also fail lint, from before the gate) |
 | BUG-011 | Ten slow sends could outlast the notifier's 30 seconds | Review of what the tests do not exercise | 1f9b81d | Yes, in every earlier commit |
 | BUG-013 | Rounding could take a subscriber out of a polygon | Writing chapter 02 | 047aa1a | Yes, in every earlier commit (latent) |
 | BUG-014 | A quake radius above 1,000 km failed validation | Writing chapter 02 | 047aa1a | Yes, in every earlier commit |
+| BUG-015 | The GDACS bookmark was saved before its events were enqueued | Writing chapters 03 and 04 | abb55c5 | Yes, in every earlier commit |
+| BUG-016 | An alert already queued was still sent after /stop | Writing chapters 05 to 07 | abb55c5 | Yes, in every earlier commit |
+| BUG-017 | The API cache policy did not accept compressed encodings | Writing chapters 05 to 07 | abb55c5 | Yes, from 62a99ec |
+| BUG-018 | A 1,000 km circle at a pole needed more cells than the limit | Writing chapter 08 | abb55c5 | Yes, in every earlier commit (latent) |
 
 ## 3. Findings that are not bugs
 
@@ -484,7 +637,7 @@ The plan's Gate B asks for a replay of "the 2022 Pakistan Indus flood discharge"
 
 | Place | Peak in 2022 | 2-year level | 20-year level | Result of the replay |
 |---|---|---|---|---|
-| Indus at Sukkur | 13,613 m³/s on 2022-08-28 | 15,985 | 25,726 | no alert |
+| Indus at Sukkur | 13,613 m³/s on 2022-07-07 (13,396 on 2022-08-28, at the height of the floods) | 15,985 | 25,726 | no alert |
 | Kabul River at Nowshera | 1,591 m³/s on 2022-08-30 | 1,545 | 2,726 | one advisory |
 
 The year the model sees as extreme is 2010, with 30,478 m³/s at Sukkur. That is why the tier-by-tier replay in BUG-003 uses 2010: it sends an advisory thirteen days before the peak and an emergency seven days before it.
@@ -520,7 +673,7 @@ Task P0-03 of the plan was to call the real feeds before building on them. That 
 
 ## 4. Known gaps
 
-A gap is not a bug. It is something the system does not do, or something that is not yet proved, written down so that nobody mistakes it for done. These are the fourteen in `docs/PROGRESS.md`, as that file lists them, each with what closes it.
+A gap is not a bug. It is something the system does not do, or something that is not yet proved, written down so that nobody mistakes it for done. These are the seventeen in `docs/PROGRESS.md`, as that file lists them, each with what closes it. GAP-15 to GAP-17 were added in `abb55c5`.
 
 | ID | Gap | Closes when |
 |---|---|---|
@@ -538,20 +691,29 @@ A gap is not a bug. It is something the system does not do, or something that is
 | GAP-12 | A subscriber watches one place | More than one subscription per chat |
 | GAP-13 | Open-Meteo 429s caused by other users of Lambda's shared addresses | Measured at Gate C (D-20) |
 | GAP-14 | The public webhook URL can be called by anyone who learns it. Such calls are refused but still count as invocations | Rotate the URL by redeploying the function; the budgets alert on the first cent |
+| GAP-15 | The 8,000-call budget has a ceiling nobody chose. Each river cell costs 56 calls a day (48 weather polls and 8 flood polls), each other cell 48, so the breaker starts refusing the day's last polls at about 140 cells. The plan speaks of 35 to 40 | Slower polling per cell, or Open-Meteo's paid plan, when the cell count nears 100 |
+| GAP-16 | Three rounds in which Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, put jobs that were never tried into the dead-letter queue. A redrive only helps within the three hours a job stays valid. Telegram's `retry_after` is logged but not used | Delay the retry by `retry_after`, and do not count an untried job as a failed receive |
+| GAP-17 | The matcher reads subscribers with eventual consistency. Someone who subscribed a moment before an event is matched can miss that one event | Accepted. A consistent read would double the read cost of every match |
 
 It helps to sort them by who can close them.
 
 **Only you can close these.** GAP-01 needs one request from a machine whose address is not rate-limited. GAP-02 is the first deploy: step 9 of the runbook's first section ends with `make inject-drill` and a test alert on your phone, and until then the permissions, the packaged code, the signed requests between CloudFront and the function, and everything Telegram answers are known only from documentation and fakes. GAP-03 is a table of fourteen claims about AWS's free allowances, each with the page to open; the pricing pages could not be reached from the build environment, and one claim (that index capacity counts against the free 25 units) was found only in an answer on AWS re:Post, with no official sentence behind it. GAP-04, GAP-05, GAP-06 and GAP-13 are the four decisions in section 5.
 
-**More code closes these.** GAP-07, GAP-08, GAP-09, GAP-11 and GAP-12 are features not built. None is scheduled in `docs/PROGRESS.md`. GAP-08 is the one a subscriber would notice soonest: USGS and GDACS give the same earthquake different ids, the ledger sees two hazards, and a severe quake can produce two alerts. GAP-09 depends on the GDACS geometry API, which sits on the same slow host as the JSON API the build abandoned (D-06, D-07). The matcher is ready for it: the polygon cover and the point-in-polygon test are written and tested.
+**More code closes these.** GAP-07, GAP-08, GAP-09, GAP-11 and GAP-12 are features not built, and GAP-16 is a retry rule not built. None is scheduled in `docs/PROGRESS.md`. GAP-08 is the one a subscriber would notice soonest: USGS and GDACS give the same earthquake different ids, the ledger sees two hazards, and a severe quake can produce two alerts. GAP-09 depends on the GDACS geometry API, which sits on the same slow host as the JSON API the build abandoned (D-06, D-07). The matcher is ready for it: the polygon cover and the point-in-polygon test are written and tested. GAP-16 is the other side of BUG-011. That fix stops a batch before the notifier runs out of time, but each batch that stops, is rate-limited by Telegram or has a claim throttled by DynamoDB still hands its untried jobs back as failures, and each failure uses one of a job's three receives. Three such rounds put a job that was never tried into the dead-letter queue, and a redrive sends it only within the three hours a job stays valid (`JOB_MAX_QUEUE_HOURS`); after that the notifier records it as expired. Telegram's answer to a rate limit says how long to wait (`retry_after`), and the notifier logs it without using it.
+
+**Code or money closes this one.** GAP-15 is a ceiling nobody chose. The breaker of INV-3 stops at 8,000 weighted calls a day, a river cell costs 56 a day and any other cell 48, so at about 140 cells the day's last polls are refused. That is not a fault: the breaker is doing its job. But it means the free design has a size, and `docs/PROGRESS.md` asks for action when the count of cells nears 100: slower polling per cell, which stays at $0.00, or Open-Meteo's paid plan, which does not (D-20).
 
 **The world closes this one.** GAP-10 waits for a volcano to appear in the GDACS feed. Until then volcano items go through the same code path as floods, untested against a real item.
+
+**Accepted.** GAP-17: the matcher reads subscribers with eventual consistency, so someone who subscribed a moment before an event is matched can miss that one event. A consistent read would double the read cost of every match. Compare BUG-016, where the notifier's check is a consistent read: there the read is one small item per send, and the mistake it prevents, an alert after `/stop`, is the worse one.
 
 **Accepted, with a watch on it.** GAP-14 follows from decision D-04: Telegram cannot sign its requests, so the webhook's URL has to be public. It is published nowhere and refuses any request without the secret, but a refused request is still a Lambda invocation. Reserved concurrency would cap that, and decision D-18 explains why it cannot be used on a new account. The budgets from BUG-005 are what would tell you.
 
 ## 5. The four decisions waiting for the owner
 
-`docs/DECISIONS.md` lists twenty places where the code does something the plan did not say. None is approved yet. Sixteen (D-01 to D-09 and D-13 to D-19) are choices you can approve or reverse at any time. Four are marked OWNER DECISION and need an answer before a public launch, because each changes what the service promises.
+`docs/DECISIONS.md` lists twenty-one places where the code does something the plan did not say. None is approved yet. Seventeen (D-01 to D-09, D-13 to D-19 and D-21) are choices you can approve or reverse at any time. Four are marked OWNER DECISION and need an answer before a public launch, because each changes what the service promises.
+
+D-21, new in `abb55c5`, is not one of the four, but it belongs beside BUG-016. It sets out what `/stop` deletes at once: the subscriber item (place, language, lowest tier), the pointer from the chat and the cell's count, and, since the fix, any alert still waiting on the queue. And it lists what only expires: one row per alert delivered in `Deliveries`, for 14 days, and log lines for 7 days, both under an id that is the first 16 hex digits of a SHA-256 of `tg:<chat id>` (`subscriber_id_for_chat` in `src/hazards/common/dynamo.py`), never the chat id or a coordinate. That id is not a secret and not anonymous: someone who holds the table and guesses a chat id can compute it. If "immediately" in INV-7 must cover these rows as well, D-21 says `/stop` can delete the ledger rows of the last 14 days, at the cost of one query and some writes per unsubscribe.
 
 **D-10. What to say about floods like 2022.** The flood feed would have said little in 2022 (section 3.1). The code replays it honestly and leaves the thresholds alone. The choice put to you: accept the limit and say so on the site, or add a source that reports a flood as it is seen on the ground. `docs/DECISIONS.md` names the Federal Flood Division's daily bulletin and NDMA advisories as candidates; either would be a new adapter. Closes GAP-04.
 
@@ -565,16 +727,20 @@ It helps to sort them by who can close them.
 
 1. **One rule, one implementation.** The encoder and the cover computed "which cell" in two ways that agree on paper and differ in floating point (BUG-001). The page and the bot avoid the same trap by being tested against each other ([chapter 05](05-the-bot-the-web-page-and-privacy.md)).
 2. **Replay real history across real time.** The week-boundary bug (BUG-003) and both Gate B findings (D-10, D-11) came from running saved real data through the whole pipeline with a moving clock. No unit test with a fixed "now" would have shown any of them.
-3. **Check the checker.** Three stories are about the checks: a test that compared unlike things (BUG-006), an audit proved on the wrong template (BUG-004), and a lint result lost in a pipe (BUG-009). Section 2.8 adds a test whose tolerance hid a wrong expected value. A green result is a claim about the check as much as about the code.
-4. **Test the thing you ship.** The in-process template and the `cdk` template differ by one resource (BUG-004). The fake Telegram and the real one differ by time (BUG-011). Each stand-in is useful, and each hides exactly the property it does not have.
+3. **Check the checker.** Three stories are about the checks: a test that compared unlike things (BUG-006), an audit proved on the wrong template (BUG-004), and a lint result lost in a pipe (BUG-009, where measuring every commit found three that fail lint, not one). Section 2.9 adds a test whose tolerance hid a wrong expected value, test tables more generous than the deployed index, and a check that a re-poll "writes nothing" which cannot fail. A green result is a claim about the check as much as about the code. Break the code on purpose and watch the test fail, as was done for every story in section 2.8.
+4. **Test the thing you ship.** The in-process template and the `cdk` template differ by one resource (BUG-004). The fake Telegram and the real one differ by time (BUG-011). The test tables projected every attribute where the deployed index carries 13 (section 2.9). The development server compressed the API's answers and CloudFront would not have (BUG-017). Each stand-in is useful, and each hides exactly the property it does not have.
 5. **Time is an input.** Timeouts multiply: ten sends at 8 seconds do not fit in 30 (BUG-011). Write the product down next to the limit.
 6. **Absent and empty are different answers.** `or` cannot tell them apart (BUG-010).
 7. **Outside text is text.** Escape it where it enters HTML (the alert templates), set it as text where it enters a page (BUG-007), and isolate it where direction matters (BUG-008).
 8. **Call the real service before building on a description of it.** Six of the plan's assumptions about the feeds were wrong (section 3.3), and it cost a few read-only requests to learn that on the first day.
-9. **Write down a bug that left no trace.** Seven of these fourteen were fixed before their code was committed. Without this chapter the only record of them would be a docstring and a comment or two.
+9. **Write down a bug that left no trace.** Seven of these eighteen were fixed before their code was committed. Without this chapter the only record of them would be a docstring and a comment or two.
 10. **A finding you cannot fix is still a result.** Pin it with a test and hand the decision to the person who owns the product, as with D-10 and D-11. Do not tune a threshold until the drill passes.
-11. **Writing the explanation is a review.** Having to state a rule in plain words, and then find the line that keeps it, found two bugs (BUG-013, BUG-014), the trace of a third (BUG-012), a workaround built on a false belief (BUG-007) and the list in section 2.8, within hours of the build.
-12. **A rule holds only where it is tested.** "Rounding never removes an alert" was true for circles and untested for polygons (BUG-013). A number in a comment is a claim like any other: three here were wrong (BUG-012, section 2.8).
+11. **Writing the explanation is a review.** Having to state a rule in plain words, and then find the line that keeps it, found two bugs (BUG-013, BUG-014), the trace of a third (BUG-012), a workaround built on a false belief (BUG-007) and the first list in section 2.9, within hours of the build. A second reading of the same code found four more bugs (BUG-015 to BUG-018) and the second list. One reading is not enough.
+12. **A rule holds only where it is tested.** "Rounding never removes an alert" was true for circles and untested for polygons (BUG-013). A number or a description in a comment or a document is a claim like any other. Here the wrong ones include a profile's cost (BUG-012), a cell's area, the ledger writes per alert, the alarm's period and the date of the 2022 peak (section 2.9), and the comment on the cover limit, wrong once and then corrected only as far as its own examples went (BUG-018).
+13. **Save a bookmark after the work it marks.** A saved position says "done up to here". Saved before the work is safely done, a single failure is remembered as a success (BUG-015).
+14. **A queued message is a snapshot.** Between being queued and being acted on, the world can change. Check what matters at the moment of action: here, whether the person still wants the alert (BUG-016).
+15. **Two switches for one behaviour: check both, then the result.** A behaviour said `compress=True`, and a cache policy elsewhere quietly overruled it (BUG-017). A template proves what was asked for; only the real service shows what is done.
+16. **Work the extremes out over the whole domain.** BUG-014 and BUG-018 are both the largest earthquake meeting a limit, first in the radius formula and then at a pole. A guard against bad data must sit above every piece of good data, wherever on Earth it can occur.
 
 ---
 
@@ -586,8 +752,10 @@ It helps to sort them by who can close them.
 4. Why does `scripts/ops.py inject-drill` invoke the poller at all, and what would each of the two faults in BUG-010 have done to a drill?
 5. In BUG-011, no alert would have been lost or sent twice. So what was the harm, why did no test catch it, and what about the fix is still unproven?
 6. Why are D-10 and D-11 recorded as findings and decisions and not as bugs? What was done in the code so that they cannot be forgotten?
-7. BUG-013 and BUG-014 were both latent: no polygon event and no magnitude 9.8 quake has ever gone through the system. Why were they still worth fixing, and what do the two have in common with BUG-001?
-8. Sort GAP-01 to GAP-14 into those only the owner can close and those that more code would close. Which two do not fit either group?
+7. BUG-013, BUG-014 and BUG-018 were all latent: no polygon event and no quake of magnitude 9.7 or more has ever gone through the system. Why were they still worth fixing, and what do the three have in common with BUG-001?
+8. Sort GAP-01 to GAP-17 into those only the owner can close and those that more code would close. Which do not fit either group, and why?
+9. A queue refuses the events of one poll. Before `abb55c5`, why would a quake from USGS have been fetched and enqueued again at the next poll, while a cyclone from GDACS might never have been? What does the fix cost?
+10. After BUG-016's fix, what does `/stop` still leave behind, where and for how long? And why does the notifier's check use a consistent read when the matcher's read of subscribers (GAP-17) does not?
 
 <details>
 <summary>Answers</summary>
@@ -598,7 +766,9 @@ It helps to sort them by who can close them.
 4. The raw queue has no trigger (D-01), so a message put on it by hand waits until something wakes the matcher. The poller's `run` in `src/hazards/handlers/poll_feeds.py` does that at its end. With `event.get("feeds") or list(ALL_FEEDS)`, the drill's empty list would have polled all four feeds as a side effect. With the first draft's `{"feeds": ["none"]}`, `_poll` raised `ValueError`, the invocation failed before the matcher was woken, and the test alert would have waited for the next scheduled poll. Now `handler` uses the default only when the key is absent, and `run` logs and skips an unknown name (BUG-010).
 5. A function killed at its time limit returns nothing, so SQS counts the whole batch as failed and every message in it, including those already sent, uses one of its three receives. In a long slowdown good jobs could reach the dead-letter queue. No test caught it because the tests' fake Telegram answers at once. `handle_batch` in `src/hazards/handlers/send_telegram.py` now checks `context.get_remaining_time_in_millis()` against `MIN_MILLIS_FOR_A_SEND` before each send and returns the rest as batch item failures; `test_a_batch_that_runs_out_of_time_returns_the_rest_untouched` in `tests/invariants/test_dlq.py` proves that with a fake clock. Unproven: everything about real Lambda and SQS behaviour, because nothing has been deployed (BUG-011, GAP-02).
 6. Because the code does what the plan says. The flood feed compares the model's discharge with levels fitted to the model's history, and in that data 2022 is below the 2-year level at Sukkur; the radius formula is the plan's own. Changing either is a decision about what the service promises, which is the owner's. Both are pinned by tests in `tests/integration/test_gate_b_drill.py` (the two 2022 replays, and the assertion that Jurm, Chitral and Peshawar receive nothing), recorded in `docs/DECISIONS.md`, and listed as GAP-04 and GAP-05.
-7. Both end in the same failure, a person in danger who gets no alert and no error anywhere, which is the one outcome `geohash.py` names as unacceptable ("no false negatives"). In BUG-013 the stored, rounded point could fall outside a polygon the person is in; `affects` in `src/hazards/common/models.py` now calls `geometry_near_point` with `ROUNDING_MARGIN_DEG`, and the cover is widened by the same margin. In BUG-014 the event itself would have failed validation and been rejected; `quake_radius_km` in `src/hazards/common/config.py` is now capped at `QUAKE_MAX_RADIUS_KM`. Like BUG-001 they sit at an edge (of a polygon, of a formula's range, of a cell) where ordinary examples do not go, and each is now pinned by a test that goes there.
-8. Only the owner: GAP-01 (capture a forecast response), GAP-02 (the first deploy), GAP-03 (tick the allowances table), and GAP-04, GAP-05, GAP-06 and GAP-13 (decisions D-10, D-11, D-12 and D-20). More code: GAP-07 (local time), GAP-08 (cross-source matching), GAP-09 (polygons), GAP-11 (re-profiling) and GAP-12 (several places per chat). The two that fit neither: GAP-10 waits for a volcano item to appear in the GDACS feed, and GAP-14 is accepted as a consequence of D-04, with the budgets as the watch on it (`docs/PROGRESS.md`).
+7. All three end in the same failure, a person in danger who gets no alert, with at most a log line or an alarm that says nothing about who was missed. That is the one outcome `geohash.py` names as unacceptable ("no false negatives"). In BUG-013 the stored, rounded point could fall outside a polygon the person is in; `affects` in `src/hazards/common/models.py` now calls `geometry_near_point` with `ROUNDING_MARGIN_DEG`, and the cover is widened by the same margin. In BUG-014 the event itself would have failed validation and been rejected; `quake_radius_km` in `src/hazards/common/config.py` is now capped at `QUAKE_MAX_RADIUS_KM`. In BUG-018 the largest valid circle, centred near a pole, needed more cells than `MAX_COVER_CELLS`, so `affected_cells` raised `CoverTooLargeError`, the message went to the dead-letter queue after three attempts and nobody was alerted; the limit in `src/hazards/common/geohash.py` is now 60,000. Like BUG-001 they sit at an edge (of a polygon, of a formula's range, of the Earth, of a cell) where ordinary examples do not go, and each is now pinned by a test that goes there.
+8. Only the owner: GAP-01 (capture a forecast response), GAP-02 (the first deploy), GAP-03 (tick the allowances table), and GAP-04, GAP-05, GAP-06 and GAP-13 (decisions D-10, D-11, D-12 and D-20). More code: GAP-07 (local time), GAP-08 (cross-source matching), GAP-09 (polygons), GAP-11 (re-profiling), GAP-12 (several places per chat) and GAP-16 (a retry that waits for `retry_after` and does not count untried jobs). Those that fit neither: GAP-10 waits for a volcano item to appear in the GDACS feed; GAP-14 is accepted as a consequence of D-04, with the budgets as the watch on it; GAP-17 is accepted because a consistent read would double the cost of every match; and GAP-15 can be closed by code (slower polling) or by money (Open-Meteo's paid plan), which is a choice for the owner (`docs/PROGRESS.md`).
+9. USGS keeps no bookmark: every poll asks for each quake updated in the last 30 minutes (`USGS_UPDATED_WINDOW_MINUTES`), three of its 10-minute periods, so a refused quake is fetched again at the next poll. GDACS sends an ETag, and the old `_poll_gdacs` in `src/hazards/handlers/poll_feeds.py` saved it before `run` enqueued the events. Every later poll sent that ETag, got 304 and read nothing, until GDACS changed the file; by then the event could be too old to alert. Now `_poll_gdacs` returns the save as a commit and `run` calls it only when `enqueue` accepted every event, logging `feed_bookmark_held` otherwise. The cost is one full download at the next poll, and events that did reach the queue are read again and dropped by the matcher as repeats (BUG-015, `test_the_gdacs_bookmark_is_saved_only_after_the_events_are_queued`).
+10. Two things only expire (D-21 in `docs/DECISIONS.md`): the rows of the delivery ledger in `Deliveries`, for 14 days, and log lines in CloudWatch Logs, for 7 days. Both carry the subscriber id, the first 16 hex digits of a SHA-256 of `tg:<chat id>`, and neither carries the chat id or a coordinate; but the id is not anonymous to someone who holds the table and guesses a chat id. The notifier's check, `is_subscribed` in `src/hazards/common/dynamo.py`, is a consistent read because a `/stop` acknowledged a moment ago must already count, and sending after `/stop` is the worse mistake; it reads one small item per send. The matcher reads many subscribers per event, where a consistent read would double the cost, and the mistake it allows, missing one event for someone who subscribed a moment before it, is accepted as GAP-17 (BUG-016).
 
 </details>
