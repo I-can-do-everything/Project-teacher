@@ -43,7 +43,7 @@ The answer key is one JSON file, and its first line says what it is for.
 `tests/fixtures/planted-defects.json`:
 
 ```json
-  "description": "The 25 defects planted in the three fixture apps. Gate B measures audit recall against this list. Each anchor is text that must be present in the named file, so the list cannot drift away from the code.",
+  "description": "The 25 defects planted in the three fixture apps. Gate B measures audit recall against this list. Each anchor is text that must be present in the named file, so the list cannot drift away from the code. An \"absent\" entry is the other half: a file that must not exist, or text that must not appear, because its presence would mean the defect had been fixed.",
 ```
 
 The 25 defects are spread over the four pillars from [chapter 01](01-the-big-picture.md):
@@ -146,7 +146,7 @@ One entry of the manifest:
 
 The entry has a second anchor of the same form, for the glow in `components/FeatureGrid.tsx`.
 
-A second file holds the list to the code. It needs no Docker, so it runs in `make check-fast`. It has 29 tests: one per defect, and four about the list as a whole. The per-defect test is this.
+A second file holds the list to the code. It needs no Docker, so it runs in `make check-fast`. It has 34 tests: one per defect, five for defects that also have an absence check, and four about the list as a whole. The per-defect test is this.
 
 `tests/fixtures/planted.test.ts`:
 
@@ -168,7 +168,32 @@ The four other tests check that there are exactly 25 entries with unique ids, co
         expect(text, file).not.toMatch(/\b(?:SD|AW|MP)-\d\d\b|planted|unvibe|intentional/i);
 ```
 
-So a fixture file may not contain a defect id, or the words "planted", "unvibe" or "intentional", in any letter case. The comments that are in the fixtures read like comments a generated app really has, for example `// TODO: implement messaging`.
+So a fixture file may not contain a defect id, or the words "planted", "unvibe" or "intentional", in any letter case.
+
+An anchor proves that some text is present. Some defects are about something missing: MP-02 is the lack of a custom 404 page, MP-08 the lack of an index. Someone could add the missing thing, leave every anchor in place, and the answer key would still claim a defect that is gone. So five entries also carry an `absent` list, and five more tests check it:
+
+```ts
+      for (const gone of defect.absent ?? []) {
+        const path = join(fixtureDir(defect.fixture), gone.file);
+        if (gone.contains === undefined) {
+          expect(existsSync(path), `${defect.id}: ${gone.file} exists`).toBe(false);
+        } else {
+          expect(readFileSync(path, "utf8"), `${defect.id}: ${gone.file}`).not.toContain(
+            gone.contains,
+          );
+        }
+      }
+```
+
+| Defect | Must stay absent |
+| --- | --- |
+| SD-06 | `disabled=` in `app/dashboard/page.tsx` (a pending lock on the button) |
+| AW-07 | `rateLimit` and `authorization` in `server/index.js` (a limiter, a check of the caller's token) |
+| MP-02 | the files `pages/404.tsx` and `pages/_error.tsx` |
+| MP-05 | `constructEvent` and `stripe-signature` in the webhook route (a signature check) |
+| MP-08 | `CREATE INDEX` in `drizzle/0000_init.sql` |
+
+These checks are rough on purpose. They look for the usual words of a fix, not for every possible fix. A rate limiter written under another name would slip past. Their job is to catch the common accident, a fixture quietly repaired, not to prove a negative. They were added in commit `e07ec5c`. The comments that are in the fixtures read like comments a generated app really has, for example `// TODO: implement messaging`.
 
 The second list, `knownExtras`, has 8 entries. In short:
 
@@ -654,7 +679,7 @@ Two failures, in opposite directions. Without the attacks, a planted defect coul
 
 > **Docs and code differ, slightly.** `docs/gates/gate-a.md` says "Eight of the security defects are attacked over HTTP". There are exactly eight security defects, so that is all of them. And the first half of the SD-08 check is not an HTTP request: it is a `grep` run inside the app container over the built files.
 
-> **A limit of the anchors.** An anchor proves that text is present. Two planted defects are partly about something absent: MP-02 says there is no custom 404 page, and MP-08 says there is no index. `planted.test.ts` would not notice if someone added a 404 page or a `CREATE INDEX` line. At commit `4876a2f` neither exists: `pages/` has no `404.tsx`, and `drizzle/0000_init.sql` contains no index.
+> **Narrowed since the first draft.** This chapter first recorded that an anchor can only prove presence, so adding a 404 page or an index would leave the manifest test green. Commit `e07ec5c` added `absent` entries for five defects (section 3). The other twenty have none yet, and the five that do are checked by keyword, not by meaning.
 
 > **Not yet checked by any test.** SD-09 claims a strict build fails. Nothing runs a strict type check on the fixture today. That is `build_strict.ts`, task `P1-05`.
 

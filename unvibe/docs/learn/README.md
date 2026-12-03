@@ -23,7 +23,7 @@ says so.
 | 05 | [The diff guard and the no-cheat scan](05-the-diff-guard-and-the-no-cheat-scan.md) | How a syntax tree shows that a styling patch changed no logic, what a visual patch may and may not add, and how a patch that silences the checker instead of fixing the code is caught |
 | 06 | [The fixture apps](06-the-fixture-apps.md) | The three deliberately broken apps, the 25 planted defects one by one, the security defects explained from zero, and how the boot test proves they are real |
 | 07 | [Tech stack and working rules](07-tech-stack-and-working-rules.md) | Every tool in use and why, the version pins, `make check` as the only gate, the documents, the working rules, the branches, and how to run everything |
-| 08 | [Bugs and known gaps](08-bugs-and-known-gaps.md) | Every defect found while building Phase 0 as a story, and the gaps that are still open with the task or decision that closes each |
+| 08 | [Bugs and known gaps](08-bugs-and-known-gaps.md) | Every defect found while building Phase 0 and while writing this folder, as a story, and the gaps that are still open with the task or decision that closes each |
 | 99 | [Concept index](99-concept-index.md) | Every concept with the chapter that teaches it, and a glossary. Numbered 99 so that new chapters never push it along |
 
 Read 01 first. Chapters 02 to 05 each stand on 01 and can be read in any
