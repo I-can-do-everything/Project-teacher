@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md). [Chapter 06](06-aws-and-the-zero-dollar-design.md) covers the template audit that `make check` runs.
 
-Checked against commit `047aa1a` of the code repository. Counts of tests, and the results of running the linter on older commits, come from running the tools at that commit on the build machine.
+Checked against commit `abb55c5` of the code repository. Counts of tests, and the results of running the linter on older commits, come from running the tools at that commit on the build machine.
 
 ---
 
@@ -36,13 +36,13 @@ Three places must run the same code: the build machine, your Mac, and AWS Lambda
 requires-python = ">=3.12,<3.13"
 # Runtime dependencies are bundled into the Lambda package. boto3 is not
 # listed: the Lambda Python runtime provides it. Keep this list short, every
-# megabyte here is cold-start time on a 128 MB function.
+# megabyte here is cold-start time on a 256 MB function.
 dependencies = [
     "pydantic>=2.9,<3",
 ]
 ```
 
-The code that runs on AWS has **one** dependency, pydantic, which validates every event and job that crosses a queue. Python is held to 3.12, the version the Lambda functions run. HTTP is done with the standard library (`src/hazards/common/http.py`), so no HTTP package is shipped. (The comment's "128 MB" is from before D-14; the functions have 256 MB.)
+The code that runs on AWS has **one** dependency, pydantic, which validates every event and job that crosses a queue. Python is held to 3.12, the version the Lambda functions run. HTTP is done with the standard library (`src/hazards/common/http.py`), so no HTTP package is shipped. The comment's 256 MB is the memory every function has (D-14).
 
 Everything else is in a **dependency group** named `dev`, which is installed on a developer's machine and never bundled: boto3, moto, pytest, hypothesis, ruff, mypy, the CDK libraries and pre-commit.
 
@@ -115,10 +115,12 @@ The pipeline passes the same few shapes (an event, a job, a subscriber) through 
 python_version = "3.12"
 strict = true
 files = ["src", "infra", "tests", "scripts"]
+mypy_path = ["src", "."]
+explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 ```
 
-Strictness covers everything, the tests and the scripts included. The pydantic plugin lets mypy understand the models, so that building a `NormalizedHazardEvent` with a missing field is a type error and not only a run-time one.
+Strictness covers everything, the tests and the scripts included. `mypy_path` and `explicit_package_bases` tell mypy where packages start, the same two folders pytest is given, so that `hazards` and `infra` are found as packages. The pydantic plugin lets mypy understand the models, so that building a `NormalizedHazardEvent` with a missing field is a type error and not only a run-time one.
 
 One exemption is declared: boto3, botocore and moto have no type information, so mypy is told to skip them. The effect is visible in `src/hazards/handlers/deps.py`, where the AWS clients are typed `Any`:
 
@@ -148,7 +150,7 @@ The plan defines the system by seven invariants, each with a named test (T-COST-
 
 ### 4.3 How this project does it
 
-At this commit `uv run pytest` collects 177 tests in three folders: `tests/unit/` (77: geo-maths, feed adapters, the web page), `tests/integration/` (12: the bot conversation, the web API, the Gate B drill) and `tests/invariants/` (88: one file per invariant). The settings in `pyproject.toml`:
+At this commit `uv run pytest` collects 185 tests in three folders: `tests/unit/` (79: geo-maths, feed adapters, the web page), `tests/integration/` (12: the bot conversation, the web API, the Gate B drill) and `tests/invariants/` (94: one file per invariant). The settings in `pyproject.toml`:
 
 ```toml
 addopts = "-q --strict-markers"
@@ -160,7 +162,7 @@ filterwarnings = [
     "error",
 ```
 
-Two markers exist. `invariant` is on every test in `tests/invariants/`. `gate` is on the template audit and the disaster replay, 45 tests, and `make drill` runs those alone, verbosely. `--strict-markers` makes a misspelt marker an error, so a test cannot drop out of a group through a typing mistake. `filterwarnings = ["error", ...]` turns any warning into a failure, with four named exceptions for deprecation notices from the AWS and CDK libraries: a library announcing that something will stop working is treated as a problem today.
+Two markers exist. `invariant` is on every test in `tests/invariants/`. `gate` is on the template audit and the disaster replay, 48 tests, and `make drill` runs those alone, verbosely. `--strict-markers` makes a misspelt marker an error, so a test cannot drop out of a group through a typing mistake. `filterwarnings = ["error", ...]` turns any warning into a failure, with four named exceptions for deprecation notices from the AWS and CDK libraries: a library announcing that something will stop working is treated as a problem today.
 
 hypothesis is set up once, in `tests/conftest.py`:
 
@@ -211,7 +213,7 @@ def world() -> Iterator[World]:
 
 The fake credentials are a safety catch: even if a test escaped the mock, it could not act on a real account. A **fixture** is something pytest builds for each test that asks for it by name; a test that takes `world` gets a fresh set of three tables, two queues with their dead-letter queues, and the bot token as a parameter, and they vanish when the test ends.
 
-The mock tables must have the shape of the deployed ones, or the tests prove something about a system that will not exist. `tests/invariants/test_cost.py`, test `test_the_tables_in_the_tests_have_the_deployed_shape`, compares the key schema used in `tests/support.py` with the synthesized template and checks the attributes the public map needs are in the deployed index.
+The mock tables must have the shape of the deployed ones, or the tests prove something about a system that will not exist. `tests/invariants/test_cost.py`, test `test_the_tables_in_the_tests_have_the_deployed_shape`, compares the key schema used in `tests/support.py` with the synthesized template and checks the attributes the public map needs are in the deployed index. A second test, `test_the_index_carries_every_field_the_public_feed_reads`, checks the template's index copies exactly the attributes named in `RECENT_INDEX_ATTRIBUTES` in `src/hazards/common/dynamo.py`, and the mock tables in `tests/support.py` are built from the same tuple.
 
 ### 5.4 What goes wrong without it
 
@@ -221,7 +223,7 @@ Know where the imitation stops. Three things were never exercised by any test, a
 - **Capacity.** No test throttles. How the pipeline behaves when a table of 4 write units is asked for more is a calculation.
 - **Time.** The test queues have a visibility timeout of zero "so a failed message is handed out again at once and three attempts take no waiting". `docs/PROGRESS.md` is exact about what Gate B's "within 60 seconds" means: "measured on a laptop-class machine against moto".
 
-One difference is deliberate and worth knowing: the mock index in `tests/support.py` copies every attribute, while the deployed index copies thirteen named ones. The shape test above checks seven of them.
+One difference used to exist and is worth knowing about as a pattern. Until `abb55c5` the mock index in `tests/support.py` copied every attribute, while the deployed index copies thirteen named ones. A field the map started to read but the deployed index did not carry would have been present in every test and missing in production. Now the stack and the mock both take the list from `RECENT_INDEX_ATTRIBUTES`, so a mock that is more generous than the real thing cannot hide that mistake. The general lesson: where a mock is set up by hand to match a deployed resource, make both read one definition.
 
 ## 6. Dependency injection: the outside world as one object (CON-155)
 
@@ -295,7 +297,7 @@ check: lint type secrets test  ## the only gate: run before every push
 	@echo "make check: all green"
 ```
 
-Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), and all 177 tests, which include the audit of the template synthesized in process. make stops at the first step that fails, so "all green" is printed only if all four passed.
+Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), and all 185 tests, which include the audit of the template synthesized in process. make stops at the first step that fails, so "all green" is printed only if all four passed.
 
 | Target | What it does |
 |---|---|
@@ -307,13 +309,13 @@ Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), 
 | `make synth` | Bundles, runs the real `cdk synth`, then audits the real template |
 | `make diff` | The same, then shows what a deploy would change |
 | `make deploy` | `check`, then `synth`, then `cdk deploy`, then `make web`. Owner only |
-| `make web` | Uploads `web/` to the bucket and clears CloudFront's copies |
+| `make web` | Uploads `web/` to the bucket and clears CloudFront's copies. Refuses to start without `BOT_USERNAME` |
 | `make web-dev` | Serves the page locally (section 10) |
 | `make put-token`, `set-webhook` | Store the bot token; point Telegram at the webhook. Owner only |
 | `make status`, `redrive`, `inject-drill` | Operator commands (section 10) |
 | `make destroy` | Empties the bucket and deletes the stack. Owner only |
 
-`make deploy` depends on `check` and `synth`, so a deploy cannot happen without the gate and the audit of the real template passing first. `synth`, `diff`, `deploy` and `destroy` refuse to start unless `ALERT_EMAIL` and `BOT_USERNAME` are set.
+`make deploy` depends on `check` and `synth`, so a deploy cannot happen without the gate and the audit of the real template passing first. `synth`, `diff`, `deploy` and `destroy` refuse to start unless `ALERT_EMAIL` and `BOT_USERNAME` are set (the target `guard-settings`), and `make web` refuses to start without `BOT_USERNAME` (the target `guard-bot`).
 
 **pre-commit** is the second line. `.pre-commit-config.yaml` defines five hooks, all run from the project's own environment, "so the versions are the ones pinned in uv.lock and nothing is fetched from the network at commit time". Four run at every commit: ruff format, ruff lint, mypy and the secret scan. The fifth, the full test suite, runs before a push.
 
@@ -321,7 +323,7 @@ Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), 
 
 Git hooks live in a clone, not in the repository. They exist only where `make install` has been run. On the build machine's clone no hook was installed at the time of writing, which means that there nothing ran at commit time and the gate depended entirely on running `make check` by hand. Section 12 shows what that allowed.
 
-One more thing to know: `make check` does not run the real `cdk synth`, which needs Node and the two settings. It audits the template synthesized inside Python. The audit of the real output is `make synth`, and BUG-004 ([chapter 08](08-bugs-and-known-gaps.md)) is a failure that only the real output showed.
+One more thing to know: `make check` does not run the real `cdk synth`, which needs Node and the two settings. It audits the template synthesized inside Python. The audit of the real output is `make synth`, and BUG-004 ([chapter 08](08-bugs-and-known-gaps.md)) is a failure that only the real output showed. The README says the same: `make check` runs "the audit of the CloudFormation template as the tests synthesize it", and "`make synth` audits the real `cdk synth` output as well." So before a deploy both have to pass, which `make deploy` arranges by depending on both.
 
 ## 8. The secret scan (CON-157)
 
@@ -345,7 +347,7 @@ PATTERNS = {
 }
 ```
 
-Three shapes: a bot token (eight to ten digits, a colon, 35 characters), an AWS access key id, and the first line of a private key file. The script asks git for every file that is tracked or that would be added (`git ls-files --cached --others --exclude-standard`), so a new file is scanned before its first commit and ignored files are left alone. It prints the file and line of each finding and exits with a failure.
+Three shapes: a bot token (eight to ten digits, a colon, 35 characters), an AWS access key id, and the first line of a private key file. The script asks git for every file that is tracked or that would be added (`git ls-files --cached --others --exclude-standard`), so a new file is scanned before its first commit and ignored files are left alone. Its docstring says so: "every tracked file and every new file that is not ignored, so a token is caught before `git add`, not after." Files over 2 MB and files that are not UTF-8 text are skipped. It prints the file and line of each finding and exits with a failure.
 
 The token used in tests, `123456:TEST-TOKEN-not-a-real-one`, is built not to match: six digits, not eight. `.gitignore` adds a second layer by ignoring `.env`, `.env.*`, `*.token` and `web/config.json`.
 
@@ -441,7 +443,7 @@ An earlier version treated an empty list like a missing one and polled every fee
 
 ### 10.4 What goes wrong without it
 
-None of the operator commands has ever been run, because there is nothing deployed to run them against. They are type-checked and linted, and no test calls them. Read `set_webhook` and `publish_web` once before using them. Note also that `make web` does not check that `BOT_USERNAME` is set: run alone without it, it would publish a page whose Telegram button stays disabled. `make deploy` is safe from that, because its `synth` step checks the setting first.
+None of the operator commands has ever been run, because there is nothing deployed to run them against. They are type-checked and linted, and no test calls them. Read `set_webhook` and `publish_web` once before using them. `make web` checks that `BOT_USERNAME` is set before it uploads anything (the `guard-bot` target, added in `abb55c5`). Without that check, running it alone would have published a page whose Telegram button stays disabled, because `web/app.js` builds the sign-up link only when it has a bot name.
 
 ## 11. Testing JavaScript from Python (CON-160)
 
@@ -472,11 +474,11 @@ The helper finds Node, runs one script in the `web/` folder, and returns what it
 
 This works because of how `web/lib.js` is written: pure functions only, "No DOM, no network", wrapped so that the same file becomes `window.HazardLib` in a browser and a module in Node.
 
-Three of the seven tests in the file use Node: the sign-up payload, the refusal of bad inputs, and the cell rectangles. The other four need no interpreter at all. They read `index.html` and `app.js` as text and check properties of the text: no inline script, no `innerHTML`, every outside host named in the security policy, both languages with the same keys, and the checksum of the copied Leaflet file.
+Four of the eight tests in the file use Node: the sign-up payload, the refusal of bad inputs, the cell rectangles, and one value exactly half way between two hundredths, where JavaScript and Python round differently and the test pins that the bot reads back what the page chose ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). The other four need no interpreter at all. They read `index.html` and `app.js` as text and check properties of the text: no inline script, no `innerHTML`, every outside host named in the security policy, both languages with the same keys, and the checksum of the copied Leaflet file.
 
 ### 11.4 What goes wrong without it
 
-`pytest.skip` is a quiet outcome. On a machine without Node, those three tests are reported as skipped and `make check` is still green. The README lists Node 20 or later as a requirement, and `cdk` needs it too, so your machine will have it; but read the test summary once to see that nothing was skipped. And none of this runs a browser: layout, the right-to-left behaviour and the map are checked by eye.
+`pytest.skip` is a quiet outcome. On a machine without Node, those four tests are reported as skipped and `make check` is still green. The README lists Node 20 or later as a requirement, and `cdk` needs it too, so your machine will have it; but read the test summary once to see that nothing was skipped. And none of this runs a browser: layout, the right-to-left behaviour and the map are checked by eye.
 
 ## 12. The commit history, and a check that ran inside a pipe (CON-161)
 
@@ -495,6 +497,7 @@ With no CI, a check is a command a person runs and whose result a person reads. 
 The history at this commit, oldest last:
 
 ```text
+abb55c5 Fix what the second read of the code found
 047aa1a Fix what writing the teaching chapters found
 1f9b81d Stop a notifier batch before it runs out of time; give the flood poll room
 5a4bb11 Document the build: decisions, API notes, cost proof, runbook, progress
@@ -504,7 +507,7 @@ The history at this commit, oldest last:
 eb8fe0f Scaffold, geo-math, feed adapters and pipeline handlers
 ```
 
-Seven commits, all on 2026-12-02. The bodies carry the reasons. The second, for instance, records why floods are identified by episode: "The drill showed that a flood identified by ISO week alerts twice across a week boundary" (BUG-003). The sixth explains a change by its consequence: "A batch of ten sends, each allowed eight seconds, could outlast the notifier's thirty." The newest lists what was found while these chapters were being written, beginning "Reading the code to teach it turned up six things."
+Eight commits, all on 2026-12-02. The bodies carry the reasons. The second, for instance, records why floods are identified by episode: "The drill showed that a flood identified by ISO week alerts twice across a week boundary" (BUG-003). The sixth explains a change by its consequence: "A batch of ten sends, each allowed eight seconds, could outlast the notifier's thirty." The last two list what was found while these chapters were being written. `047aa1a` begins "Reading the code to teach it turned up six things." `abb55c5` begins "The chapter writers read every module to teach it and reported what did not hold up", and lists, among others, a GDACS bookmark saved before its events were on the queue, an alert already queued that was still sent after `/stop`, and a 1,000 km circle at a pole that exceeded the cover limit (BUG-015, BUG-016 and BUG-018 in [chapter 08](08-bugs-and-known-gaps.md)).
 
 Now the lint record. For this chapter each commit was exported to a scratch folder and ruff (0.17.6, the version in `uv.lock`) was run on it with that commit's own settings:
 
@@ -517,6 +520,7 @@ Now the lint record. For this chapter each commit was exported to a scratch fold
 | `5a4bb11` | clean | clean | yes |
 | `1f9b81d` | clean | clean | yes |
 | `047aa1a` | clean | clean | yes |
+| `abb55c5` | clean | clean | yes |
 
 The first two commits predate the gate: the `Makefile` and `make check` arrive in the third, which is also the first clean one. The fourth is the instructive one. `make check` existed, and a commit with two lint errors was made anyway. Both are rule `RUF100` in `scripts/dev_server.py`: a `# noqa` comment that silences nothing. The next commit removes the two comments.
 
@@ -581,6 +585,6 @@ Three rules follow, and the repository already holds the pattern for each.
 5. It passes its own object with a `get_remaining_time_in_millis` method as the `context` argument of `handle_batch`, in `test_a_batch_that_runs_out_of_time_returns_the_rest_untouched`. If the function fetched the Lambda context or the clock itself, a test could not substitute them (CON-155).
 6. Each distinct value of the dimension counts as its own custom metric, so one metric would become four, and only ten are free. The feed's name is in the `feed_failed` log line written beside the metric (CON-158, `src/hazards/common/logging.py`).
 7. A step of `make check` failed, so the final line was never printed, but the pipe's exit status is that of `tail`, which succeeded. Run the gate without a pipe, or use `set -o pipefail`; and install the hooks with `make install` so the tools run directly at commit and push (CON-161, BUG-009).
-8. The three tests in `tests/unit/test_web.py` that start Node were skipped: the agreement of the page and the bot on the sign-up payload, the page's refusal of bad inputs, and the cell rectangles (CON-160).
+8. The four tests in `tests/unit/test_web.py` that start Node were skipped: the agreement of the page and the bot on the sign-up payload, the page's refusal of bad inputs, the cell rectangles, and the half-way value that the two languages round differently (CON-160).
 
 </details>

@@ -293,7 +293,7 @@ The plan's words for this (INV-7) are that `/stop` "deletes the subscriber recor
 
 **What goes at once.** Three things, in the one transaction above: the subscriber item (place, language, lowest tier), the pointer from the chat, and the person's share of the cell's count. From that moment the matcher cannot find the person, so no new alert can be made for them.
 
-That leaves alerts that were made a moment before. The matcher puts one job per subscriber on the notification queue, and a job carries the chat id, the language and the distance with it, so that the notifier can render and send without looking the subscriber up ([chapter 04](04-the-pipeline-and-the-ledger.md)). The model's docstring in `src/hazards/common/models.py` still says the notifier "never reads the events or subscribers tables"; since the fix below, it reads one item of the subscribers table for each job it is about to send. A job that was waiting when the person sent `/stop` would once have been sent anyway. That was BUG-016 in [chapter 08](08-bugs-and-known-gaps.md). Now the notifier asks, just before every send, whether the chat still has a subscription. `src/hazards/common/dynamo.py`:
+That leaves alerts that were made a moment before. The matcher puts one job per subscriber on the notification queue, and a job carries the chat id, the language and the distance with it, so that the notifier can render and send without looking the subscriber up ([chapter 04](04-the-pipeline-and-the-ledger.md)). The model's docstring in `src/hazards/common/models.py` still says the notifier "never reads the events or subscribers tables"; since the fix below, it reads one item of the subscribers table for each job it is about to send. A job that was waiting when the person sent `/stop` would once have been sent anyway. That was BUG-016 in [chapter 08](08-bugs-and-known-gaps.md). Now the notifier asks, immediately before every send, whether the chat still has a subscription. `src/hazards/common/dynamo.py`:
 
 ```python
     def is_subscribed(self, chat_id: int) -> bool:
@@ -309,7 +309,7 @@ That leaves alerts that were made a moment before. The matcher puts one job per 
         return item is not None
 ```
 
-The pointer is the item `/stop` deletes first, so its absence is the sign. The read is **consistent**: DynamoDB normally may answer a read from a copy that is a moment behind, and `ConsistentRead=True` asks for the latest write instead, so a `/stop` sent a second ago is seen. `ProjectionExpression="PK"` asks for the key only, since only the item's existence matters. The notifier, in `process_job` in `src/hazards/handlers/send_telegram.py`, uses it after the expiry check and before the alert is rendered:
+The pointer is the one item `/stop` deletes that is found by chat id alone, so its absence is the sign. The read is **consistent**: DynamoDB normally may answer a read from a copy that is a moment behind, and `ConsistentRead=True` asks for the latest write instead, so a `/stop` sent a second ago is seen. `ProjectionExpression="PK"` asks for the key only, since only the item's existence matters. The notifier, in `process_job` in `src/hazards/handlers/send_telegram.py`, uses it after the expiry check and before the alert is rendered:
 
 ```python
     if not deps.repo.is_subscribed(job.chat_id):
@@ -319,7 +319,7 @@ The pointer is the item `/stop` deletes first, so its absence is the sign. The r
         return "done"
 ```
 
-The job is recorded in the delivery ledger with the outcome `unsubscribed` and counted as done, so it is not retried. The cost is one read per alert sent, on the subscribers table.
+The job is recorded in the delivery ledger with the outcome `unsubscribed` and counted as done, so it is not retried. The cost is one read on the subscribers table for each job that gets this far.
 
 **What only expires.** Two things outlive `/stop`, and D-21 tables them:
 
@@ -666,6 +666,6 @@ The header is the least proven part of the whole page. The tests call `handle_we
 5. `assert found <= expected` fails with "unexplained {'50'}": the number is in the text and nothing in the event accounts for it (CON-107, `test_t_fmt_1_every_figure_matches_the_event`).
 6. Leaflet parses a string as HTML, and the title comes from a public feed. An element whose text was set with `textContent` shows the characters as they are (CON-108, `drawHazard` in `web/app.js`).
 7. The web API accepts only requests signed by CloudFront, and for a POST the signature needs the hash of the body in the `x-amz-content-sha256` header, which the caller has to supply. A browser can compute it; Telegram cannot be made to send it, so the webhook has its own public address guarded by a secret (CON-111, D-04, `setUpUnsubscribe` in `web/app.js`).
-8. The notifier calls `Repository.is_subscribed` just before sending. It is a consistent read of the chat's pointer item, which `/stop` deleted, so it returns false; the job is recorded in the ledger as `unsubscribed` and not sent (BUG-016). What is still held, as D-21 lists it: delivery ledger rows under the subscriber id, for 14 days, and log lines with the subscriber id and the cell, for seven days. Neither holds a chat id or a coordinate, but the subscriber id is a hash of the chat id, so someone with the table and a guessed chat id could match them (CON-105, `process_job` in `src/hazards/handlers/send_telegram.py`, D-21 in `docs/DECISIONS.md`).
+8. The notifier calls `Repository.is_subscribed` immediately before sending. It is a consistent read of the chat's pointer item, which `/stop` deleted, so it returns false; the job is recorded in the ledger as `unsubscribed` and not sent (BUG-016). What is still held, as D-21 lists it: delivery ledger rows under the subscriber id, for 14 days, and log lines with the subscriber id and the cell, for seven days. Neither holds a chat id or a coordinate, but the subscriber id is a hash of the chat id, so someone with the table and a guessed chat id could match them (CON-105, `process_job` in `src/hazards/handlers/send_telegram.py`, D-21 in `docs/DECISIONS.md`).
 
 </details>
