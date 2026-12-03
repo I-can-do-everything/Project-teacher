@@ -681,7 +681,7 @@ Without the seam, the adapters could only be tested live, and `make check` would
 | CON-041 | Adapters and per-item isolation: a failed feed against a rejected item | [Section 2](#2-adapters-and-one-bad-item-con-041) |
 | CON-042 | Querying by update time, and identifiers that change (aliases) | [Section 3](#3-usgs-asking-what-changed-and-names-that-change-con-042) |
 | CON-043 | Magnitude tiers and the impact radius formula | [Section 4](#4-magnitude-tiers-and-the-radius-formula-con-043) |
-| CON-044 | A static feed file, the conditional request (ETag, 304), and a circle standing in for a footprint | [Section 5](#5-gdacs-a-file-a-conditional-request-and-a-circle-con-044) |
+| CON-044 | A static feed file, the conditional request (ETag, 304) with a bookmark saved only once the events are queued, and a circle standing in for a footprint | [Section 5](#5-gdacs-a-file-a-conditional-request-and-a-circle-con-044) |
 | CON-045 | Rate limits counted per IP address and by weight | [Section 6](#6-how-open-meteo-counts-calls-con-045) |
 | CON-046 | A call budget reserved before sending: the circuit breaker | [Section 7](#7-the-call-budget-as-a-circuit-breaker-con-046) |
 | CON-047 | Hazards from a forecast: units guard, horizon, rolling sums, and one identity per cell per day | [Section 8](#8-heat-and-rain-from-an-hourly-forecast-con-047) |

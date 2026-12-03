@@ -69,7 +69,7 @@ the concepts in order.
 | CON-041 | Adapters and per-item isolation: a failed feed against a rejected item | [03, section 2](03-the-feeds.md#2-adapters-and-one-bad-item-con-041) |
 | CON-042 | Querying by update time, and identifiers that change (aliases) | [03, section 3](03-the-feeds.md#3-usgs-asking-what-changed-and-names-that-change-con-042) |
 | CON-043 | Magnitude tiers and the impact radius formula | [03, section 4](03-the-feeds.md#4-magnitude-tiers-and-the-radius-formula-con-043) |
-| CON-044 | A static feed file, the conditional request (ETag, 304), and a circle standing in for a footprint | [03, section 5](03-the-feeds.md#5-gdacs-a-file-a-conditional-request-and-a-circle-con-044) |
+| CON-044 | A static feed file, the conditional request (ETag, 304) with a bookmark saved only once the events are queued, and a circle standing in for a footprint | [03, section 5](03-the-feeds.md#5-gdacs-a-file-a-conditional-request-and-a-circle-con-044) |
 | CON-045 | Rate limits counted per IP address and by weight | [03, section 6](03-the-feeds.md#6-how-open-meteo-counts-calls-con-045) |
 | CON-046 | A call budget reserved before sending: the circuit breaker | [03, section 7](03-the-feeds.md#7-the-call-budget-as-a-circuit-breaker-con-046) |
 | CON-047 | Hazards from a forecast: units guard, horizon, rolling sums, and one identity per cell per day | [03, section 8](03-the-feeds.md#8-heat-and-rain-from-an-hourly-forecast-con-047) |
@@ -96,7 +96,7 @@ the concepts in order.
 | CON-080 | Idempotency and the delivery ledger: claim, send, record | [04, section 11](04-the-pipeline-and-the-ledger.md#11-idempotency-and-the-delivery-ledger-con-080) |
 | CON-081 | Stale claims, and the send with an unknown outcome | [04, section 12](04-the-pipeline-and-the-ledger.md#12-stale-claims-and-the-send-nobody-can-account-for-con-081) |
 | CON-082 | Sorting a service's answers into permanent and temporary failures | [04, section 13](04-the-pipeline-and-the-ledger.md#13-what-telegram-can-answer-con-082) |
-| CON-083 | Job expiry and the dead-letter redrive | [04, section 14](04-the-pipeline-and-the-ledger.md#14-job-expiry-and-the-dead-letter-redrive-con-083) |
+| CON-083 | Job expiry, the last check against `/stop`, and the dead-letter redrive | [04, section 14](04-the-pipeline-and-the-ledger.md#14-job-expiry-and-the-dead-letter-redrive-con-083) |
 
 ### Chapter 05. The bot, the web page and privacy
 
