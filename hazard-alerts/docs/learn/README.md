@@ -74,4 +74,4 @@ teaching material never mixes with the code it describes. Paths in the
 chapters are relative to the code repository's root. The build plan is
 [PLAN.md](../../PLAN.md).
 
-<!-- learn: verified-commit=abb55c5 date=2026-12-02 -->
+<!-- learn: verified-commit=4e9201b date=2026-12-02 -->
