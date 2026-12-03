@@ -470,13 +470,13 @@ The heart of it:
 Read it as a list of parts of one update, each added only when needed:
 
 1. **The figures.** If the title or the figures differ from what is stored, the title, the figures and the place are replaced.
-2. **The area.** If the centre or the radius differs from what is stored (`_area_moved`, which allows a difference of 0.000001 so that floating-point noise does not count as a change), the latitude, longitude and radius are replaced. This happens whether the new circle is larger or smaller. These attributes, like the figures, are among those the `RecentEvents` index carries (section 5), so the map draws the revised circle.
+2. **The area.** If the centre or the radius differs from what is stored (`_area_moved`, which ignores a difference of up to 0.000001, in degrees for the centre and kilometres for the radius, so that floating-point noise does not count as a change), the latitude, longitude and radius are replaced. This happens whether the new circle is larger or smaller. These attributes, like the figures, are among those the `RecentEvents` index carries (section 5), so the map draws the revised circle.
 3. **The status.** If the new circle reaches beyond the stored one (`_area_widened`, below), the status goes back to `matching`.
 4. **The expiry.** An event item expires after 30 days, while a flood can stay in a feed longer and would then look new; so when the item has less than seven days left, its expiry is pushed out again.
 
-All the parts go in one `update_item`, and the function returns `widened`. When no part applies, `sets` is empty, nothing is written and the answer is `False`. The docstring expects that of "most re-polls": USGS, for example, returns each changed quake for half an hour (chapter 03), and the second and third sight of the same record change nothing.
+All the parts go in one `update_item`, and the function returns the value of `widened`: `True` only when the circle grew. When no part applies, `sets` is empty, nothing is written and the answer is `False`. The docstring expects that of "most re-polls": USGS, for example, returns each changed quake for half an hour (chapter 03), and the second and third sight of the same record change nothing.
 
-`test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent` sends M 5.6 and then M 5.9. Both have the formula's smallest radius, 30 km, at the same epicentre, so the area is unchanged. The message counts stay at one each, and the item the map reads has the title "M 5.9 - test earthquake" and a magnitude of 5.9 in its figures. The test then checks that a re-poll with nothing new writes nothing, and it counts the writes themselves: it replaces the repository's `update_item` with a wrapper that records each call, asks `claim_event` about M 5.9 once more, expects `duplicate`, and asserts that the list of writes is empty. Its comment says why it was changed: "an update leaves the table's item count as it was, so the count cannot show one." An earlier version compared the table's item count before and after, which an update to an existing item never changes, so that check could not fail.
+`test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent` sends M 5.6 and then M 5.9. Both have the formula's smallest radius, 30 km, at the same epicentre, so the area is unchanged. The message counts stay at one each, and the item the map reads has the title "M 5.9 - test earthquake" and a magnitude of 5.9 in its figures. The test then checks that a re-poll with nothing new writes nothing, and it counts the writes themselves: it replaces `update_item` on the repository's DynamoDB client with a wrapper that records each call, asks `claim_event` about M 5.9 once more, expects `duplicate`, and asserts that the list of writes is empty. Its comment says why it was changed: "an update leaves the table's item count as it was, so the count cannot show one." An earlier version compared the table's item count before and after, which an update to an existing item never changes, so that check could not fail.
 
 **When the circle grows.** Take the quake of `_refresh_event`'s docstring. M 6.5 is a warning (`QUAKE_TIERS` in `src/hazards/common/config.py` starts the warning tier at 6.5), and `quake_radius_km` gives it a circle of 39.4 km. USGS revises it to M 7.5: still a warning, but the circle is now 105.9 km. Before commit `4e9201b` the refresh stored the new figures, left the circle as it was, and answered `duplicate`. Everyone between 39.4 and 105.9 km from the epicentre, inside a warning they had never heard of, was told nothing. That is BUG-019 in [chapter 08](08-bugs-and-known-gaps.md), found by reproducing this refresh.
 
@@ -552,7 +552,7 @@ The plan's mission statement asks for matching "in milliseconds", on tables with
 
 ### 10.3 How this project does it
 
-The module docstring of `src/hazards/handlers/match_and_dedupe.py` lists the steps; `process_event` is their code. After resolving the name and claiming the tier (section 9, where a `duplicate` or `superseded` answer ends the work), the next check is for age:
+The module docstring of `src/hazards/handlers/match_and_dedupe.py` lists the steps; `process_event` is their code. After resolving the name and claiming the tier (section 9, where a `duplicate` or `superseded` answer ends the work, and `new`, `resume` and `widened` go on), the next check is for age:
 
 ```python
     max_age = timedelta(hours=config.ALERT_MAX_AGE_HOURS[event.hazard_type.value])
@@ -564,7 +564,7 @@ The module docstring of `src/hazards/handlers/match_and_dedupe.py` lists the ste
         return 0
 ```
 
-The limits are 6 hours for an earthquake, 48 for a river flood and 24 for a cyclone, volcano, flash rain or heatwave. The reason is the USGS query of chapter 03, which reaches seven days back and returns any record that was edited. D-15: "Every event is stored for the map, but only quakes less than six hours old alert anyone, so an edit to a week-old record pages nobody." The check comes after the claim on purpose: the event is written to the table first (the map reads it from there) and marked as fanned out to zero subscribers, so the next poll finds a `duplicate`. D-15 states the consequence under "What follows from it": "A magnitude raised into a higher tier more than six hours after the quake alerts nobody either. The revised figure is stored and shown on the map, as is a revision inside the same tier, but no message goes out."
+The limits are 6 hours for an earthquake, 48 for a river flood and 24 for a cyclone, volcano, flash rain or heatwave. The reason is the USGS query of chapter 03, which reaches seven days back and returns any record that was edited. D-15: "Every event is stored for the map, but only quakes less than six hours old alert anyone, so an edit to a week-old record pages nobody." The check comes after the claim on purpose: the event is written to the table first (the map reads it from there) and marked as fanned out to zero subscribers, so the next poll finds a `duplicate`. D-15 states the consequence under "What follows from it": "A magnitude raised into a higher tier more than six hours after the quake alerts nobody either. The revised figure is stored and shown on the map, as is a revision inside the same tier, but no message goes out." The same holds for a widening (section 9): it reaches this check like any fan-out, so a circle that grows more than six hours after the quake is stored and drawn, and alerts nobody.
 
 Then the funnel:
 
@@ -583,7 +583,7 @@ Then the funnel:
 4. A subscriber who asked for higher tiers only is skipped (`min_severity`).
 5. `event.affects(...)` is the precise test: for a circle, the real distance against the radius (plus the slack for coordinate rounding explained in chapter 02). A cell is a rectangle and a circle is not, so a subscriber can be in a covering cell and still outside.
 
-Each survivor becomes a `NotificationJob`: the whole event, the subscriber's id, cell, chat id and language, the distance, and a deadline `not_after` three hours ahead (section 14). The job carries everything the notifier needs to render and send. The docstring of `NotificationJob` in `src/hazards/common/models.py` adds "so the notifier never reads the events or subscribers tables"; that is true of the events table, but the notifier does now read one item of the subscribers table, the chat's pointer, as its last check before sending (section 14).
+Each survivor becomes a `NotificationJob`: the whole event, the subscriber's id, cell, chat id and language, the distance, and a deadline `not_after` three hours ahead (section 14). The docstring of `NotificationJob` in `src/hazards/common/models.py` says what the job is for and what that leaves the notifier to read: "The job carries everything the notifier needs to render and send, so the notifier never reads the events table. It reads one thing from the subscribers table: whether the chat is still subscribed (D-21)." That one read is the last check before sending (section 14).
 
 The last lines are ordered with care. `_send_jobs` puts the jobs on the notification queue, and if the queue refuses any of them it raises: "Fail the whole event. It stays "matching" in the events table, so the retry fans out again and the ledger removes repeats." Only when every job is on the queue does `mark_fanned_out` record the event as done.
 
@@ -601,11 +601,23 @@ The tool is a **ledger**: a record of what has been done, consulted before doing
 
 ### 11.2 Why it matters here
 
-INV-4: the same hazard and tier "can never notify the same `(subscriber_id)` twice, even across SQS retries or duplicate Lambda runs". Section 9 guards the event. This is the guard on each single message.
+INV-4: the same hazard and tier "can never notify the same `(subscriber_id)` twice, even across SQS retries or duplicate Lambda runs". Section 9 guards the event. This is the guard on each single message, and section 9 leans on it twice: `resume` and `widened` both fan out again on purpose, knowing that the ledger will stop every job for someone already told.
 
 ### 11.3 How this project does it
 
-The module docstring of `src/hazards/handlers/send_telegram.py` names the three steps: **claim** the (hazard, tier, subscriber) in the delivery ledger with a conditional write, **send**, **record** the outcome on the claim. The claim is `claim_delivery` in `dynamo.py`:
+The module docstring of `src/hazards/handlers/send_telegram.py` names four steps:
+
+```python
+1. **Claim** the (hazard, tier, subscriber) in the delivery ledger with a
+   conditional write. Only one run can win a claim.
+2. **Check** that the job is still worth sending: not older than its
+   deadline, and the chat still subscribed. If not, the outcome is recorded
+   (`expired`, `unsubscribed`) and nothing is sent.
+3. **Send.**
+4. **Record** the outcome on the claim.
+```
+
+The claim is `claim_delivery` in `dynamo.py`:
 
 ```python
             self._db.put_item(
@@ -633,7 +645,7 @@ In `process_job` the answers map directly to actions:
 
 `done` lets the queue delete the job. `retry` reports it as a failed item so it comes back after the visibility timeout, by which time the other run has finished or died (section 12).
 
-Between winning the claim and sending, `process_job` makes two more checks. The whole order is:
+The docstring's second step is two checks in `process_job`, and the code adds the rendering before the send. The whole order is:
 
 1. **Claim.** `duplicate` ends the job as done; `busy` sends it back to the queue.
 2. **Expiry.** A job past its deadline is recorded as `expired` and not sent (section 14).
@@ -644,7 +656,7 @@ Between winning the claim and sending, `process_job` makes two more checks. The 
 
 Recording is `finish_delivery`, which sets the status to `sent` (with Telegram's message id), `undeliverable`, `expired` or `unsubscribed`. Any of those is final: a later copy of the job finds it and answers `duplicate`. If the send certainly did not happen, `release_delivery` deletes the claim instead, on the condition that it is still `pending`, "so the retry can claim it again".
 
-So an alert that is sent costs two writes to `Deliveries`, the claim (`put_item`) and the outcome (`update_item`). D-02 and ADR-0002 count it that way, and it makes the table's 4 write units the speed limit of a large alert: in D-02's words, "the steady pace is about 2 alerts a second". DynamoDB's burst allowance (up to five minutes of unused capacity, 1,200 writes here) carries the first 600 or so at the notifier's own pace. D-02 therefore puts an event that reaches 1,000 subscribers at about four minutes and one that reaches 5,000 at about forty, and adds: "None of this is measured." The `DynamoThrottles` alarm reports it when it happens, and D-02 notes 9 free units left to add.
+So an alert that is sent costs two writes to `Deliveries`, the claim (`put_item`) and the outcome (`update_item`). D-02 and ADR-0002 count it that way, and it makes the table's 4 write units the speed limit of a large alert: in D-02's words, "the steady pace is about 2 alerts a second". DynamoDB's burst allowance (up to five minutes of unused capacity, 1,200 writes here) carries the first 600 or so at the notifier's own pace. D-02 therefore puts an event that reaches 1,000 subscribers at about four minutes and one that reaches 5,000 at about forty, and adds: "None of this is measured." The `DynamoThrottles` alarm reports it when it happens, and D-02 notes 9 free units left to add. The check against `/stop` (section 14) adds a read to every alert, and D-02 counts that too: "Each alert also costs one strongly consistent read of `Subscribers` (the check that the chat is still subscribed, D-21): one read unit for an item this small. At about 2 alerts a second that is well inside the table's 7."
 
 ### 11.4 What goes wrong without it
 
@@ -772,7 +784,7 @@ Three rows deserve a closer look.
 
 `MIN_MILLIS_FOR_A_SEND` is 10,000: the 8 second timeout plus 2. With less than that left, the rest of the batch goes back to the queue untouched, the same path as a rate limit.
 
-One limit of all this: every return to the queue counts as a receive, also for a job that was never attempted. `docs/PROGRESS.md` records it as GAP-16: "Three rounds in which Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, put jobs that were never tried into the dead-letter queue. A redrive only helps within the three hours a job stays valid. Telegram's `retry_after` is logged but not used." (A throttled claim is an exception inside `process_job`, which `handle_batch` turns into `"retry"` for that job.) The fix it names is to delay the retry by `retry_after`, and not to count an untried job as a failed receive. Neither is built.
+One limit of all this: every return to the queue counts as a receive, also for a job that was never attempted. `docs/PROGRESS.md` records it as GAP-16: "Three rounds in which Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, put jobs that were never tried into the dead-letter queue. A redrive only helps within the three hours a job stays valid. Telegram's `retry_after` is logged but not used." (A throttled claim is an exception inside `process_job`, which `handle_batch` turns into `"retry"` for that job.) The fix it names is to delay the retry by `retry_after`, and not to count an untried job as a failed receive. Neither is built. Section 5 of `docs/runbook.md` lists these untried jobs among the ways into the notification DLQ, and names the log event for two of them: `job_failed` for a throttled claim and `batch_out_of_time` for a batch that ran out of time.
 
 ### 13.4 What goes wrong without it
 
@@ -813,7 +825,7 @@ A job can also outlive the person's wish to receive it. The matcher read the sub
         return "done"
 ```
 
-`is_subscribed` in `dynamo.py` is "One consistent read of the chat's pointer item", the same pointer of section 6, and strongly consistent for the same reason: a `/stop` acknowledged a moment ago must already count. The job is closed as `unsubscribed` in the ledger, a final state like `expired`. An earlier version had no such check and sent an alert already queued after `/stop` (BUG-016 in [chapter 08](08-bugs-and-known-gaps.md)). D-21 sets out what `/stop` deletes at once and what is left to expire, and this ledger row is among the latter: it stays in `Deliveries` for its 14 days, under the subscriber id derived from the chat ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). The check looks only at whether the chat is subscribed, not where: a person who moved their place after the job was queued still receives the alert for the old one.
+`is_subscribed` in `dynamo.py` is "One consistent read of the chat's pointer item", the same pointer of section 6, and strongly consistent for the same reason: a `/stop` acknowledged a moment ago must already count. The job is closed as `unsubscribed` in the ledger, a final state like `expired`. An earlier version had no such check and sent an alert already queued after `/stop` (BUG-016 in [chapter 08](08-bugs-and-known-gaps.md)). D-21 sets out what `/stop` deletes at once and what is left to expire, and this ledger row is among the latter: its table lists a row for every alert handled, "dropped after `/stop` (that last row is written by the drop itself)" included, and the row stays in `Deliveries` for its 14 days, under the subscriber id derived from the chat ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). D-21 also names "Two edges" of the check. It is made just before the request to Telegram, so a `/stop` that arrives during that one request does not stop that one alert. And it looks only at whether the chat is subscribed, not where: a person who moved their place after the job was queued still receives the alert for the old one.
 
 The redrive is a small function of its own. `src/hazards/handlers/dlq_redrive.py`:
 
@@ -859,7 +871,7 @@ What the tests prove of the redrive comes in two parts. `test_redrive_starts_a_m
 
 1. The matcher handles a raw message correctly and crashes before it calls `delete_message`. What does the queue do, and why does no subscriber get a second alert?
 2. Both queues could have a Lambda trigger, as the plan says. Why does only one, and what does the poller do at the end of every run because of it?
-3. An earthquake arrives as M 5.4, then M 6.3, then M 5.9. For each arrival, what does `claim_event` answer and why? What would the last answer be if the M 6.3 had never arrived?
+3. An earthquake arrives as M 5.4, then M 6.3, then M 5.9, then M 6.4, every version at the same epicentre and all within six hours. For each arrival, what does `claim_event` answer and why, and who does the M 6.4 alert? What would the answer to the M 5.9 have been if the M 6.3 had never arrived?
 4. Two Lambda runs want to reserve 150 Open-Meteo calls at the same moment while the counter stands at 7,800. Describe what happens with a read-then-write counter, and with `reserve_budget`.
 5. Why is the delivery claimed before the message is sent and not recorded after? Give the sequence of events that goes wrong with the other order.
 6. A claim goes stale after 120 seconds and the queue's visibility timeout is 180 seconds. What would go wrong if the stale limit were 600 seconds? And what is the risk that comes with any takeover?
@@ -871,7 +883,7 @@ What the tests prove of the redrive comes in two parts. `test_redrive_starts_a_m
 
 1. The message was received but never deleted, so after the visibility timeout it becomes visible again and is handed out once more (CON-070, CON-071). The second time, `claim_event` in `src/hazards/common/dynamo.py` finds the tier already `fanned_out` and answers `duplicate`, so nothing is fanned out (CON-078). Had the crash come before `mark_fanned_out`, the answer would be `resume`, the jobs would be queued again, and `claim_delivery` would stop each repeat (CON-080).
 2. A trigger polls its queue all the time, also when it is empty, and those receives count against SQS's free million: about 648,000 a month for one idle queue by D-01's arithmetic, so two would not fit (CON-072). Only `NotificationQueue` has a trigger. At the end of every run, `run` in `src/hazards/handlers/poll_feeds.py` invokes the matcher asynchronously with `{"drain": true}`, also when nothing new was sent, because messages that failed earlier wait for their next attempt.
-3. M 5.4 is tier 1 and nothing is stored: `new`. M 6.3 is tier 2, higher than anything stored: `new`, and subscribers are alerted again. M 5.9 is tier 2, which is stored and fanned out: `duplicate`, so nobody is alerted, but `_refresh_event` first replaces the stored title and figures so the map shows 5.9. Without the M 6.3, the M 5.9 would be the first sight of tier 2 and so `new` (CON-078, `test_t_dedupe_2_magnitude_revised_upwards_alerts_again`).
+3. M 5.4 is tier 1 (advisory, 30 km) and nothing is stored: `new`. M 6.3 is tier 2 (watch, 32.3 km), higher than anything stored: `new`, and subscribers are alerted again. M 5.9 is also tier 2, which is stored and fanned out. Its circle is 30 km, the formula's minimum, and 0 + 30 is less than the stored 32.3, so `_area_widened` says no; `_area_moved` says the radius changed, so `_refresh_event` writes the new title, figures and the smaller circle, and the answer is `duplicate`: nobody is alerted. M 6.4 is still a watch (the warning tier starts at 6.5), with a circle of 35.6 km. The stored circle is now the 30 km one, so 0 + 35.6 is more than 30: the refresh stores the larger circle, puts the status back to `matching` in the same write, and answers `widened`. The matcher fans out over the 35.6 km circle (plus the 0.8 km slack of chapter 02). Everyone within the 32.3 km circle of the M 6.3 already has a watch row in the ledger for this hazard, so their jobs end as `duplicate` in the notifier; only the people between the M 6.3 circle and the M 6.4 circle receive the watch, once. Note that the widening was measured against the 30 km circle, yet nobody between 30 and 32.3 km is told twice: the ledger is keyed by hazard, tier and subscriber, not by circle. Without the M 6.3, the M 5.9 would be the first sight of tier 2 and so `new` (CON-078, CON-080, `claim_event` and `_area_widened` in `src/hazards/common/dynamo.py`, `test_t_dedupe_2_magnitude_revised_upwards_alerts_again`, `test_a_revision_that_widens_the_circle_alerts_the_people_newly_inside`).
 4. Read-then-write: both read 7,800, both conclude that 150 more fits, and both go ahead. 300 calls are made, taking the true total to 8,100, past the limit, and if both write back 7,950 the counter does not even show it. With `reserve_budget` each run sends one update, "add 150 if `used` is at most 7,850". Both conditions are checked by DynamoDB against the stored value at the moment of each write: the first makes it 7,950, the second sees 7,950, fails its condition and returns `False` (CON-077).
 5. With "send, then record", two runs holding the same job (a duplicate delivery, or a retry while the first is slow) both look in the ledger, both find nothing, and both send before either records. Claiming first with `attribute_not_exists(PK)` lets exactly one run win, and the other is told `busy` or `duplicate` before it sends (CON-080, `claim_delivery`; ADR-0002).
 6. A job whose run died at second 0 would come back at second 180 and at second 360, find the dead run's claim still younger than 600 seconds both times, and be told `busy`. Those were its second and third receives, so at the next attempt SQS moves it to the DLQ and the alert is never sent. The limit must stay below the visibility timeout so a redelivered job always finds the old claim stale (CON-081, `DELIVERY_CLAIM_STALE_SECONDS`); `test_a_redelivered_job_always_finds_an_abandoned_claim_stale` would fail on such a change. The risk of any takeover is that the dead run did send before it died, so the subscriber gets the alert twice; D-09 accepts that.
