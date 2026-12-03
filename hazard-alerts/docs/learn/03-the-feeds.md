@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the pipeline and the invariants INV-1 to INV-7) and [chapter 02](02-geohash-and-distance.md) (precision-4 cells, covering a circle with cells, distance).
 
-Checked against commit `047aa1a` of the code repository. Every number about a feed comes from the saved responses in `tests/fixtures/`, from `docs/API_NOTES.md` (dated 2026-12-02) or from running the code on those fixtures at that commit. Nothing has been deployed, so no feed has yet been polled from AWS.
+Checked against commit `abb55c5` of the code repository. Every number about a feed comes from the saved responses in `tests/fixtures/`, from `docs/API_NOTES.md` (dated 2026-12-02) or from running the code on those fixtures at that commit. Nothing has been deployed, so no feed has yet been polled from AWS.
 
 ---
 
@@ -143,7 +143,7 @@ With the values in `src/hazards/common/config.py` (a lookback of `7 * 24` hours,
 
 The feed is polled every 10 minutes (`POLL_SCHEDULES` in `infra/stack.py`) and the window is 30. The comment in `config.py` gives the reason: "It is three poll periods long, so two missed polls in a row lose nothing." The price is that every change is seen about three times. That is harmless, because deciding whether an event is news is not the adapter's job; chapter 04 shows how repeats are dropped.
 
-`normalize_feature` returns `None` unless `type` is `earthquake` (the same service publishes quarry blasts and explosions), the status is not `deleted`, and there is a magnitude. `mag` can be null. So can `alert`, the PAGER colour: it is null for 49 of the 59 events in the fixture, which is why severity is derived from magnitude. `issued_at` is the time of the earthquake itself, not of the last update. That choice later lets the matcher say "this quake is a week old; store it, but alert nobody".
+`normalize_feature` returns `None` unless `type` is `earthquake` (the same service publishes quarry blasts and explosions), the status is not `deleted`, and there is a magnitude. `mag` can be null. So can `alert`, the PAGER colour: it is null for 49 of the 59 events in the fixture, which is why severity is derived from magnitude. `issued_at` is the time of the earthquake itself, not of the last update. That choice later lets the matcher say "this quake is a week old; store it, but alert nobody". D-15 spells out what follows from it: a magnitude raised into a higher tier more than six hours after the quake alerts nobody either. The revised figure is stored and shown on the map, but no message goes out ([chapter 04](04-the-pipeline-and-the-ledger.md), the matcher's age check).
 
 Now the names. In the fixture, the M 7.4 near Attu Station, Alaska has `id` `us6000uee5` and `properties.ids` `,attpaoox,us6000uee5,aka2026xrhoeg,`: three names for one earthquake. 36 of the 59 events had more than one. The adapter's part is to carry them along:
 
@@ -249,7 +249,27 @@ The plan's API was tried first. Eight calls in ten minutes on 2026-12-02 gave tw
         return FeedResult(feed="gdacs", http_requests=1, not_modified=True), etag
 ```
 
-Otherwise the file is parsed and the function returns the result with the new fingerprint. A Lambda function keeps nothing in memory between runs, so the poller (`_poll_gdacs`) stores the fingerprint in the events table under the key `STATE#feed#gdacs / STATE`, and writes it only when it changes.
+Otherwise the file is parsed and the function returns the result with the new fingerprint. A Lambda function keeps nothing in memory between runs, so the fingerprint is stored in the events table under the key `STATE#feed#gdacs / STATE`.
+
+When it is stored matters as much as where. The fingerprint is a bookmark: it says "I have everything up to this version of the file". `_poll_gdacs` in `src/hazards/handlers/poll_feeds.py` does not save it. When the fingerprint has changed, it hands back the result together with a small function that will save it:
+
+```python
+    if etag and etag != state.get("etag"):
+        return result, lambda: deps.repo.put_feed_state("gdacs", etag=etag)
+    return result, None
+```
+
+`run`, in the same file, calls that function only after putting the events on the raw queue, and only if the queue accepted every one of them:
+
+```python
+        if commit is not None:
+            if sent == len(result.events):
+                commit()
+            else:
+                log("feed_bookmark_held", feed=feed, enqueued=sent, events=len(result.events))
+```
+
+The docstring of `_poll_gdacs` gives the reason: "Saved any earlier, a failed enqueue would be followed by "304, nothing new" on every later poll, and those events would be lost until the feed changed." A held bookmark costs one full download at the next poll, and any events that did reach the queue the first time arrive twice, which the matcher drops as repeats ([chapter 04](04-the-pipeline-and-the-ledger.md)). An earlier version saved the fingerprint as soon as it arrived (BUG-015 in [chapter 08](08-bugs-and-known-gaps.md)). The other three feeds keep no bookmark, and `_poll` returns `None` in place of the function for them.
 
 Each `<item>` is one event. `normalize_item` keeps it only if the type is `EQ`, `TC`, `FL` or `VO` (earthquake, cyclone, flood, volcano; droughts and wildfires are not in the plan), `gdacs:iscurrent` is `true`, and it was modified within the last 72 hours (`GDACS_MAX_AGE_HOURS`: "An item nobody has touched for this long is history, not news"). An unknown alert level is an error, so the item is rejected, not guessed at. Three quirks are handled on purpose, each recorded in `docs/API_NOTES.md`:
 
@@ -265,7 +285,7 @@ The honest limits (D-07): a cyclone's circle is around its last reported positio
 
 ### 5.4 What goes wrong without it
 
-Without the switch to RSS, the poller would wait up to 90 seconds, four times an hour, for an answer that is often an error. Without the conditional request it would parse a 500 KB file 96 times a day to learn nothing; `test_gdacs_fetch_uses_the_etag_and_survives_bad_answers` proves the exchange (a 200 with `etag: "abc"`, then a request carrying `{"If-None-Match": '"abc"'}` answered by 304 and no events), and then feeds the adapter the JSON API's real 400 body and an HTML maintenance page, which must both become a `FeedError`. Had the bounding box been used as the footprint, a green advisory for one river in southern Sumatra would have gone to every subscriber in a square eight degrees on a side. People learn quickly to ignore alerts like that, and then ignore the red one too.
+Without the switch to RSS, the poller would wait up to 90 seconds, four times an hour, for an answer that is often an error. Without the conditional request it would parse a 500 KB file 96 times a day to learn nothing; `test_gdacs_fetch_uses_the_etag_and_survives_bad_answers` proves the exchange (a 200 with `etag: "abc"`, then a request carrying `{"If-None-Match": '"abc"'}` answered by 304 and no events), and then feeds the adapter the JSON API's real 400 body and an HTML maintenance page, which must both become a `FeedError`. Without the held bookmark, a short refusal by SQS would silence GDACS until the file next changed. `test_the_gdacs_bookmark_is_saved_only_after_the_events_are_queued` in `tests/invariants/test_dlq.py` serves the real trimmed fixture with `etag: "v1"` to a queue that refuses every entry: the summary shows 13 events and 0 enqueued, and no bookmark is stored. With the real queue back, the next poll sends no `If-None-Match` header, fetches the file in full, enqueues all 13 and only then stores `"v1"`. The poll after that asks "has it changed?" and gets its 304. Had the bounding box been used as the footprint, a green advisory for one river in southern Sumatra would have gone to every subscriber in a square eight degrees on a side. People learn quickly to ignore alerts like that, and then ignore the red one too.
 
 ## 6. How Open-Meteo counts calls (CON-045)
 
@@ -331,11 +351,11 @@ Every request to Open-Meteo, from either adapter, goes through `get_locations` i
         response = http.get(url)
 ```
 
-`http.get` is only reached if the reservation succeeded. In production `budget` is `RepositoryBudget` (`src/hazards/handlers/deps.py`), which calls `reserve_budget` on a counter kept in DynamoDB, one item per UTC day, so each day starts from zero without anyone resetting anything. The counter has to be in a database and not in the program's memory, because several Lambda runs can be alive at once and each has its own memory. Making "check that there is room, then add" safe when two runs do it at the same moment needs a conditional write, which is explained in [chapter 04](04-the-pipeline-and-the-ledger.md) (the section on the call-budget reservation).
+`http.get` is only reached if the reservation succeeded. In production `budget` is `RepositoryBudget` (`src/hazards/handlers/deps.py`), which calls `reserve_budget` on a counter kept in DynamoDB, one item per UTC day (it passes the poll's own clock, which gives both the day and the item's expiry), so each day starts from zero without anyone resetting anything. The counter has to be in a database and not in the program's memory, because several Lambda runs can be alive at once and each has its own memory. Making "check that there is room, then add" safe when two runs do it at the same moment needs a conditional write, which is explained in [chapter 04](04-the-pipeline-and-the-ledger.md) (the section on the call-budget reservation).
 
 Two properties follow from the code. A reservation is never given back: if the request then fails, the weight stays counted, so the counter can read higher than what Open-Meteo counted and never lower. And a refused request is not a request: in `open_meteo_weather.fetch` the branch for `BudgetExceededError` carries the comment `# refused before sending: no request was made` and does not add to `http_requests`. An earlier version counted it (BUG-002 in [chapter 08](08-bugs-and-known-gaps.md)).
 
-How far does 8,000 go? Weather is polled every 30 minutes (48 times a day) and floods every 3 hours (8 times a day), at 1 call per cell. A cell with a river costs `48 + 8 = 56` calls a day. The plan's example of 40 cells is `40 x 56 = 2,240`. The allowance is reached at about `8,000 / 56 = 142` river cells. (That division is mine, from the two schedules; the project's documents do not state a ceiling.) Beyond it, the last polls of each UTC day would be refused.
+How far does 8,000 go? Weather is polled every 30 minutes (48 times a day) and floods every 3 hours (8 times a day), at 1 call per cell. A cell with a river costs `48 + 8 = 56` calls a day. The plan's example of 40 cells is `40 x 56 = 2,240`. The allowance is reached at about `8,000 / 56 = 142` river cells. Beyond it, the last polls of each UTC day would be refused. `docs/PROGRESS.md` records this as GAP-15, "a ceiling nobody chose": each river cell costs 56 calls a day (48 weather polls and 8 flood polls) and each other cell 48, so the breaker starts refusing the day's last polls at about 140 cells, where the plan speaks of 35 to 40. The answer it proposes is slower polling per cell, or Open-Meteo's paid plan, when the cell count nears 100.
 
 ### 7.4 What goes wrong without it
 
@@ -602,12 +622,10 @@ This is the most important thing for the owner to know about the flood feed befo
 
 | Place | Model peak in 2022 | 2-year level | 20-year level | Replay result |
 |---|---|---|---|---|
-| Indus at Sukkur | 13,613 m³/s | 15,985 | 25,726 | no alert |
+| Indus at Sukkur | 13,613 m³/s on 7 July (13,396 on 28 August, at the height of the floods) | 15,985 | 25,726 | no alert |
 | Kabul River at Nowshera | 1,591 m³/s on 30 August | 1,545 | 2,726 | one advisory |
 
-`test_gate_b_2022_flood_as_the_model_saw_it_at_sukkur_sends_nothing` asserts `_replay_river(world, date(2022, 8, 1), date(2022, 9, 15)) == []`: six and a half weeks across the height of the disaster, and not one alert. At Nowshera the peak passes the lowest level by 3 %, and `test_gate_b_2022_kabul_river_at_nowshera_is_an_advisory_only` asserts exactly one alert at the lowest tier. That test's own docstring says the real 2022 flood at Nowshera was a record.
-
-> **Docs and code differ.** `docs/API_NOTES.md` and `docs/DECISIONS.md` (D-10) date the 2022 Sukkur peak of 13,613 m³/s to 28 August. In the saved fixture that value falls on 7 July 2022; the largest value in late August is 13,396, on the 28th. Both are below the 2-year level, so the finding is unchanged.
+`test_gate_b_2022_flood_as_the_model_saw_it_at_sukkur_sends_nothing` asserts `_replay_river(world, date(2022, 8, 1), date(2022, 9, 15)) == []`: six and a half weeks across the height of the disaster, and not one alert. The year's largest value at Sukkur came early, on 7 July, before the replay window opens; the window holds the 13,396 of 28 August, and both are below the 2-year level. D-10 and `docs/API_NOTES.md` give the same two dates. At Nowshera the peak passes the lowest level by 3 %, and `test_gate_b_2022_kabul_river_at_nowshera_is_an_advisory_only` asserts exactly one alert at the lowest tier. That test's own docstring says the real 2022 flood at Nowshera was a record.
 
 **Why.** D-10 offers an explanation and labels it carefully: the 2022 disaster in Sindh came mostly from weeks of rain and from hill torrents, not from a record flow in the Indus itself, and at Nowshera the real river was far above what the model shows. Both statements are marked there as "from memory and were not checked in this session", and they are repeated here with the same caution. The rain feed would not have filled the gap either (section 8).
 

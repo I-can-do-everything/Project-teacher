@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) and [chapter 04](04-the-pipeline-and-the-ledger.md) (the queues, the three tables and the delivery ledger). [Chapter 05](05-the-bot-the-web-page-and-privacy.md) covers the two function URLs from the caller's side.
 
-Checked against commit `047aa1a` of the code repository.
+Checked against commit `abb55c5` of the code repository.
 
 Read this first. **Nothing has been deployed.** No AWS account has run this stack and no bill exists. In this chapter, "calculated" means arithmetic on numbers in the code and in `docs/COST_PROOF.md`; "proved" means a test or the audit checks it on the synthesized template; "unproven" means only a real deploy can show it. The AWS allowances themselves were not read first-hand during the build (section 2).
 
@@ -115,7 +115,7 @@ A construct hides what it creates. One innocent line, or a library upgrade, can 
         )
 ```
 
-The whole system is the one class `HazardAlertsStack` in `infra/stack.py`, 462 lines. Synthesized with the real `cdk` command on the build machine, it becomes a template of 62 resources:
+The whole system is the one class `HazardAlertsStack` in `infra/stack.py`, 451 lines. Synthesized with the real `cdk` command on the build machine, it becomes a template of 62 resources:
 
 ```text
  7 IAM roles, 7 IAM policies          6 Lambda functions, 6 log groups
@@ -129,7 +129,7 @@ The whole system is the one class `HazardAlertsStack` in `infra/stack.py`, 462 l
 
 About a third of those (roles, policies, permissions, the bucket policy, the origin access controls) are never created by name in `stack.py`. Constructs made them.
 
-The template is produced in two ways, and both are audited. The tests synthesize the stack inside Python (`_synth` in `tests/invariants/test_cost.py`). `make synth` runs the real `cdk synth` and then the audit on the file it writes, `cdk.out/HazardAlerts.template.json`. The two differ by one resource: the real command adds an `AWS::CDK::Metadata` record. The audit failed on that record the first time the real output was audited, which is BUG-004 in [chapter 08](08-bugs-and-known-gaps.md).
+The template is produced in two ways, and both are audited. The tests synthesize the stack inside Python (`_synth` in `tests/invariants/test_cost.py`). `make synth` runs the real `cdk synth` and then the audit on the file it writes, `cdk.out/HazardAlerts.template.json`. The two differ by one resource: the real command adds an `AWS::CDK::Metadata` record (the Python synthesis at this commit has 61). The audit failed on that record the first time the real output was audited, which is BUG-004 in [chapter 08](08-bugs-and-known-gaps.md).
 
 ### 3.4 What goes wrong without it
 
@@ -164,13 +164,13 @@ CAPACITY = {
 }
 ```
 
-Each table is made by `_table`, with the same shape: a partition key `PK` and a sort key `SK`, both strings; `billing_mode=dynamodb.BillingMode.PROVISIONED`; the same number for reads and writes; and `removal_policy=RemovalPolicy.DESTROY`, so that deleting the stack deletes the table ("`make destroy` must leave nothing behind that could cost money"). `HazardEvents` and `Deliveries` have a time-to-live attribute named `ttl`, which makes DynamoDB delete old items by itself; `Subscribers` does not. `HazardEvents` has the one index, `RecentEvents`, which carries thirteen attributes: exactly what the public map shows and nothing else.
+Each table is made by `_table`, with the same shape: a partition key `PK` and a sort key `SK`, both strings; `billing_mode=dynamodb.BillingMode.PROVISIONED`; the same number for reads and writes; and `removal_policy=RemovalPolicy.DESTROY`, so that deleting the stack deletes the table ("`make destroy` must leave nothing behind that could cost money"). `HazardEvents` and `Deliveries` have a time-to-live attribute named `ttl`, which makes DynamoDB delete old items by itself; `Subscribers` does not. `HazardEvents` has the one index, `RecentEvents`, which carries thirteen attributes: exactly what the public map shows and nothing else. The thirteen names are one tuple, `RECENT_INDEX_ATTRIBUTES` in `src/hazards/common/dynamo.py`, and both the stack (`non_key_attributes=list(RECENT_INDEX_ATTRIBUTES)`) and the test tables in `tests/support.py` use it. The test tables used to copy every attribute into the index, so a field the map started to read but the index did not carry would have passed every test and been missing in production. The comment above the tuple says what sharing it buys: such a field now "fails a test instead of going missing in production". `test_the_index_carries_every_field_the_public_feed_reads` in `tests/invariants/test_cost.py` checks the template's projection is exactly that tuple.
 
 > **Docs and code differ.** `docs/PLAN.md` gives `Subscribers` 8, `HazardEvents` 4 and `Deliveries` 4, "= 16/16 total", plus an index at 2 and another with no number. An index has its own capacity, so the plan's own figures add up to at least 18 and its Gate A limit of 16 could not pass. D-02 keeps the total at 16 with the indexes included: 7 + 3 + 2 + 4. Nine free units are left.
 
-**The speed limit.** For every alert it sends, the notifier writes to `Deliveries`: it claims the delivery before sending and records the outcome after ([chapter 04](04-the-pipeline-and-the-ledger.md)). In `src/hazards/common/dynamo.py` those are two separate writes, a `put_item` in `claim_delivery` and an `update_item` in `finish_delivery`. With 4 write units, and if each write costs one unit, the table sustains two alerts a second. An alert to 1,000 subscribers is 2,000 writes, which is 500 seconds, a little over eight minutes, once the burst is spent. A table that was idle beforehand has up to 4 x 300 = 1,200 write units saved, enough for the first 600 alerts. This is a calculation from the code. It has never been measured, and no test exercises throttling.
+**The speed limit.** For every alert it sends, the notifier writes to `Deliveries` twice: it claims the delivery before sending and records the outcome after ([chapter 04](04-the-pipeline-and-the-ledger.md)). In `src/hazards/common/dynamo.py` those are a `put_item` in `claim_delivery` and an `update_item` in `finish_delivery`. D-02 does the arithmetic: "Each alert sent is two writes, the claim and then the outcome, so the steady pace is about 2 alerts a second." That is 4 write units divided by 2 writes, if each write costs one unit. A table that was idle beforehand has saved up to five minutes of its rate, 4 x 300 = 1,200 writes, which D-02 says "carries the first 600 or so at the notifier's own pace". So an alert to 1,000 subscribers sends about 600 quickly and the other 400 at 2 a second, which is 200 seconds, and D-02 puts the whole at "about four minutes". For 5,000 subscribers the remaining 4,400 take 2,200 seconds, and D-02 says "about forty" minutes. The decision ends: "None of this is measured." No test exercises throttling.
 
-> **Docs and code differ.** D-02 says "one write per message, so about 4 messages a second" and "about four minutes" for 1,000 subscribers, and `docs/adr/0002-claim-send-record.md` says "Every alert costs one write to `Deliveries`". The code makes two writes for each alert sent, so the sustained rate works out at half of that.
+Since `abb55c5` each alert also costs one read on `Subscribers`: the notifier checks, just before sending, that the chat has not sent `/stop` ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). It is a consistent read of one small item, which by AWS's definition above is one read unit. At 2 alerts a second that is 2 of the table's 7 read units; during the first fast burst it is spent from the table's saved capacity. D-02 does not mention this read. It is a calculation, like the rest of this section.
 
 ### 4.4 What goes wrong without it
 
@@ -213,7 +213,7 @@ Only the notification queue has a trigger:
         )
 ```
 
-It keeps its trigger because it needs what a trigger gives: batches of ten, a limit of two batches at once for Telegram's rate limit, and failure reporting per message. The 180 seconds of its visibility timeout is written as six times the notifier's 30-second timeout, and is deliberately longer than the 120 seconds after which an abandoned delivery claim may be taken over.
+It keeps its trigger because it needs what a trigger gives: batches of ten, a limit of two batches at once for Telegram's rate limit, and failure reporting per message. The 180 seconds of its visibility timeout is written as six times the notifier's 30-second timeout, and is deliberately longer than the 120 seconds after which an abandoned delivery claim may be taken over. The order matters. If a notifier dies after claiming a delivery, SQS hands the job out again after 180 seconds, and the next run must find the dead run's claim stale and take it over. Were the timeout the shorter of the two, the retry would find the claim still fresh, give up, and do so three times, and the job would land in the dead-letter queue. The two numbers live in two files (`DELIVERY_CLAIM_STALE_SECONDS` in `src/hazards/common/config.py`, the queue in `infra/stack.py`), so a test ties them: `test_a_redelivered_job_always_finds_an_abandoned_claim_stale` in `tests/invariants/test_cost.py` reads the synthesized template and checks the stale time is 120, the visibility timeout 180 and larger, at least six times the notifier's timeout ("AWS asks for at least six times the function's timeout"), and that the notifier's timeout exceeds one slow send to Telegram plus 2 seconds.
 
 The raw queue has no trigger. After every poll, the poller wakes the matcher with one asynchronous invoke (`MATCHER_FUNCTION` in the poller's environment), and the matcher empties the queue itself: it deletes the messages it handled and leaves the ones that failed.
 
@@ -221,7 +221,7 @@ The raw queue has no trigger. After every poll, the poller wakes the matcher wit
 
 ### 5.4 What goes wrong without it
 
-The price of the decision is delay for a failed message. With a trigger, a raw message that failed would be retried when its visibility timeout ends. Without one, it waits for the next poll to wake the matcher, "at most ten minutes later". `tests/invariants/test_cost.py`, test `test_only_the_notification_queue_has_a_lambda_trigger`, checks there is exactly one event source mapping, that it is on the notification queue with a maximum concurrency of 2, and that the constant behind the arithmetic is 669,600.
+The price of the decision is delay for a failed message. With a trigger, a raw message that failed would be retried when its visibility timeout ends. Without one, it waits for the next poll to wake the matcher, "at most ten minutes later". `tests/invariants/test_cost.py`, test `test_only_the_notification_queue_has_a_lambda_trigger`, checks there is exactly one event source mapping, that it is on the notification queue with a maximum concurrency of 2, and that the constant behind the arithmetic is 669,600. The comments that quote it, on `raw_queue_trigger` in `infra/stack.py` and at the top of `src/hazards/handlers/poll_feeds.py`, round it to "about 670,000".
 
 The real number of empty receives is the first thing to read at Gate C. If Lambda polls an idle queue more than five times every 20 seconds, the SQS line has no headroom left.
 
@@ -311,9 +311,15 @@ Anything public can be called by anyone, as often as they like, and Lambda bills
             min_ttl=Duration.seconds(0),
             default_ttl=Duration.seconds(0),
             max_ttl=Duration.minutes(5),
+            # Without these two, CloudFront does not compress what this policy
+            # caches, whatever the behaviour's own compress setting says.
+            enable_accept_encoding_gzip=True,
+            enable_accept_encoding_brotli=True,
 ```
 
 A default of zero means an answer is cached only if the function asks for it. The list of recent hazards asks for 300 seconds; the health check and the unsubscribe answer say `no-store` ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). Both behaviours attach the security headers, including the content security policy.
+
+The last two settings are about **compression**: a browser says in its request which compressed forms it can read (gzip and brotli are the two common ones), and the server may send the answer squeezed in one of them. Both behaviours say `compress=True`, but, as the comment says, CloudFront does not compress what a cache policy caches unless the policy accepts those encodings. Without the two lines the API's answers would have gone out uncompressed, which is BUG-017 in [chapter 08](08-bugs-and-known-gaps.md). `test_api_responses_are_compressed_at_the_edge` checks that the template's policy has both settings and a maximum of 300 seconds. That proves the template, not what CloudFront does with it: whether answers really arrive compressed can only be seen after a deploy.
 
 **Two function URLs.** `web_api.add_function_url(auth_type=lambda_.FunctionUrlAuthType.AWS_IAM)` is private and reachable only through the distribution. `webhook.add_function_url(auth_type=lambda_.FunctionUrlAuthType.NONE)` is public, because Telegram has to call it and cannot sign requests for AWS. The comment above it: "The webhook is the one function that needs the public address."
 
@@ -344,7 +350,7 @@ CloudWatch gives ten alarms and three dashboards free. Five functions, four queu
 | Alarm | Fires when | Read as |
 |---|---|---|
 | `DeadLetters` | The two dead-letter queues together hold more than 0 messages | Something failed three times. Runbook section 5 |
-| `LambdaErrors` | The five pipeline functions together had 3 or more errors within one five-minute period | Code is failing. Read that function's logs |
+| `LambdaErrors` | Five of the six functions (all but `DlqRedrive`) together had 3 or more errors within one five-minute period | Code is failing. Read that function's logs |
 | `DynamoThrottles` | 10 or more throttled requests in a five-minute period, in two of the last three periods | Capacity is too small for the load (section 4) |
 | `FeedFailures` | The custom metric `FeedFailures` reaches 6 in an hour | A feed is down, or Open-Meteo is refusing (D-20) |
 | `PollerSilent` | The poller ran less than once in each of two 30-minute periods, missing data counted as failure | Nobody is watching the feeds |
@@ -361,7 +367,7 @@ The last one is the alarm for the alarm system: every other alarm treats missing
 
 Know what the budgets do not do. They send an e-mail. They do not stop anything. The docstring of `infra/budgets.py` says "Budgets without actions are free", and a budget without an action cannot switch a resource off. If the zero-spend e-mail arrives, the response is yours.
 
-One wording to be aware of: the `LambdaErrors` alarm describes itself as "A function failed three times within fifteen minutes." As configured, it sums all five functions and needs three errors inside a single five-minute period; one error in each of three periods does not fire it.
+Read `LambdaErrors` exactly. It describes itself as "Three or more function errors within five minutes." and `docs/runbook.md` puts it more precisely: "Three or more function errors, all functions together, inside one five-minute period". It sums the errors of the five functions it watches (`Poller`, `Matcher`, `Notifier`, `WebApi` and `TelegramWebhook`), so three errors in three different functions count. And it counts per period: it looks at the last three five-minute periods and fires if any one of them holds three errors (`evaluation_periods=3`, `datapoints_to_alarm=1`). One error in each of three periods does not fire it, and nor do three errors that straddle the boundary between two periods.
 
 ## 9. One secret, in Parameter Store (CON-128)
 

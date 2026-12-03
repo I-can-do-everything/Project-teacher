@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the journey of one event, and INV-3, INV-4 and INV-7).
 
-Checked against commit `047aa1a` of the code repository. Every worked number in this chapter was computed with the project's own functions at that commit. Writing this chapter found several defects in the code, and `047aa1a` is the commit that fixed them. Section 11 tells the one that mattered.
+Checked against commit `abb55c5` of the code repository. Every worked number in this chapter was computed with the project's own functions, and every code excerpt matches the files at that commit. Writing this chapter found several defects in the code, and `047aa1a` is the commit that fixed them. Section 11 tells the one that mattered. A second read of the code found one more, in the limit on the size of a cover, and `abb55c5` fixed it (section 6).
 
 ---
 
@@ -433,7 +433,47 @@ The exact test:
 
 A cell is in the cover if the minimum distance from the centre to the cell's rectangle is at most the radius. That function is section 7. The docstring's claim, "the cover has no false negatives and almost no spare cells", rests on it being exact.
 
-There is a size limit. `MAX_COVER_CELLS = 50_000`, and a larger cover raises `CoverTooLargeError`, on the reasoning that such a cover "means a corrupt radius or polygon, not a real event". The comment above the constant gives the scale: the largest circle the event record allows, 1,000 km, "needs about 4,300 cells at the equator and about 8,500 at 60 degrees north". The function returns 4,276 and 8,514. The same circle needs more cells further north because the cells are narrower there.
+There is a size limit. `src/hazards/common/geohash.py`:
+
+```python
+# Refuse to enumerate covers bigger than this. The largest circle the event
+# model allows (1,000 km) needs about 4,300 cells at the equator and about
+# 8,500 at 60 degrees north. Centred on a pole it reaches every longitude and
+# needs about 53,000, which is the largest cover a valid event can have. A
+# cover beyond the cap means a corrupt radius or polygon, not a real event.
+MAX_COVER_CELLS = 60_000
+```
+
+A cover larger than that raises `CoverTooLargeError`. The function checks twice. Before the exact test it counts the candidates, and refuses if there are more than four times the limit:
+
+```python
+    if (row_hi - row_lo + 1) * len(cols) > MAX_COVER_CELLS * 4:
+        raise CoverTooLargeError(f"circle of {radius_km} km at ({lat}, {lon}) is too large")
+```
+
+And during the exact test it stops as soon as the cover itself passes `MAX_COVER_CELLS`. The first check turns away an absurd circle before more than 240,000 candidates are tested one by one; the second is the limit itself.
+
+The numbers in the comment can be checked. For a circle of 1,000 km the function returns 4,276 cells at the equator, 8,514 at latitude 60, and 53,248 centred on either pole. The same circle needs more cells further north because the cells are narrower there. At a pole it needs the most of all: the circle contains the pole, so every one of the 1,024 columns is a candidate (section 8), and the 52 rows nearest the pole are covered all the way round, 52 times 1,024 cells.
+
+**Until commit `abb55c5` the limit was 50,000.** The comment then stopped at 60 degrees north, and nobody had asked what the largest valid event needs at a pole. The answer, 53,248, is above 50,000, so a 1,000 km circle centred on a pole raised `CoverTooLargeError`: the largest event the record accepts as valid was treated as corrupt. In the matcher that error is raised by `affected_cells`, so the event would have failed on every attempt, gone to the dead-letter queue after three, and alerted nobody. A radius of 1,000 km needs a magnitude of about 9.8 (below), so this was never a likely event, but the limit's own comment promised that only a corrupt event could pass it, and that was not true. It is BUG-018 in [chapter 08](08-bugs-and-known-gaps.md). `abb55c5` raised the limit to 60,000 and added a test that asks the question for the whole Earth, `test_the_largest_valid_event_can_be_covered_anywhere_on_earth` in `tests/unit/test_geo.py`:
+
+```python
+def test_the_largest_valid_event_can_be_covered_anywhere_on_earth() -> None:
+    """A 1,000 km circle is the largest an event may carry. Centred on a pole
+    it reaches every longitude, which is the biggest cover there is."""
+    from hazards.common.models import ROUNDING_SLACK_KM
+
+    sizes = {
+        lat: len(geohash.cells_covering_circle(lat, 0.0, 1000.0 + ROUNDING_SLACK_KM))
+        for lat in (0.0, 60.0, 85.0, 90.0, -90.0)
+    }
+    assert max(sizes.values()) <= geohash.MAX_COVER_CELLS
+    assert sizes[90.0] == sizes[-90.0] > sizes[60.0] > sizes[0.0]
+    with pytest.raises(geohash.CoverTooLargeError):
+        geohash.cells_covering_circle(90.0, 0.0, 1300.0)
+```
+
+It covers the circle at 1,000 km plus the rounding slack of section 11, because that is the radius `affected_cells` really asks for. The sizes it gets are 4,288 at the equator, 8,522 at latitude 60, 48,704 at latitude 85 (just under the old limit) and 53,248 at each pole. The first assertion is the fix: even the largest fits. The second pins the order, so the pole is known to be the worst case. The last line checks the limit still does its job: a 1,300 km circle at the pole, larger than any valid event, is refused.
 
 The 1,000 km ceiling is on the event record (`radius_km` in `NormalizedHazardEvent` may not exceed it), and the earthquake formula of chapter 01 is capped to match. `src/hazards/common/config.py`, function `quake_radius_km`:
 
@@ -453,6 +493,8 @@ Two tempting shortcuts, both measured on the Karachi example.
 Take every cell in the bounding box: 30 cells, of which 20 are useless. That is safe, and it wastes queries. On a 300 km circle the waste is hundreds of cells.
 
 Take every cell whose centre is within the radius: only `tkrt`, `tkrs` and `tkrw` have their centres within 30 km (4.0, 18.5 and 21.3 km). The other seven cells of the cover would be dropped, although each has points inside the circle. `tkrv` begins 14 km from the centre of the circle. A subscriber there, 15 km from the earthquake, would get nothing.
+
+The size limit can fail in both directions too. Without one, a corrupt area could have the matcher test all of the planet's 1,048,576 cells for one event. Set below the largest valid cover, as it was until `abb55c5`, it turns a real event into an error, and an error in the cover alerts nobody at all.
 
 ## 7. The exact distance from a point to a cell (CON-026)
 
@@ -594,7 +636,7 @@ The exact test of section 7 then decides cell by cell, as everywhere else.
 
 Polygons are different: the polygon cover does not wrap. Its docstring says "Polygons that cross the antimeridian must be split at 180 degrees first, as RFC 7946 section 3.1.9 requires", and a position outside -180 to 180 is refused (`test_geometry_rejects_malformed_input` feeds it a longitude of 200).
 
-The exact poles are tested too. The random tests draw latitudes from -90 to 90, both ends included, and `test_circles_at_the_exact_poles_are_covered` puts a 30 km circle on each pole and checks that it contains the cell of the pole at longitude 0, the cell of the pole at longitude 180, and the cell of a point about 15 km from the pole at longitude -123.4. Each of those covers has 2,048 cells: the two rows nearest the pole, all the way round. (Until commit `047aa1a` the random latitudes stopped at 89.9 on each side and no circle was tested on a pole itself. That gap was noticed while this section was being written.)
+The exact poles are tested too. The random tests draw latitudes from -90 to 90, both ends included, and `test_circles_at_the_exact_poles_are_covered` puts a 30 km circle on each pole and checks that it contains the cell of the pole at longitude 0, the cell of the pole at longitude 180, and the cell of a point about 15 km from the pole at longitude -123.4. Each of those covers has 2,048 cells: the two rows nearest the pole, all the way round. The same rule makes a circle on a pole the largest cover of all, which is why the size limit of section 6 is set by a 1,000 km circle there. (Until commit `047aa1a` the random latitudes stopped at 89.9 on each side and no circle was tested on a pole itself. That gap was noticed while this section was being written.)
 
 ### 8.4 What goes wrong without it
 
@@ -831,7 +873,7 @@ Two tests in `tests/unit/test_geo.py` hold the polygon allowance. `test_a_subscr
 
 **How this was found.** At commit `1f9b81d` only circles had an allowance. The polygon branch of `affects` called `point_in_geometry` on the stored point and nothing else, and the polygon cover had no margin. The subscriber of 11.1 at (26.0, 70.006) would have been missed. Nobody had noticed, because no feed sends a polygon yet (section 9) and the existing tests used exact positions. It was noticed while this section was being written, when the claim that rounding never removes an alert was checked against each of the three branches of `affects`. Commit `047aa1a` added the margin and the two tests. It is BUG-013 in [chapter 08](08-bugs-and-known-gaps.md).
 
-**The third kind of area has no allowance, on purpose.** For events that list cells (weather and river floods), `affects` is `cell in self.cells`, and a subscriber's cell is the cell of their rounded position (section 5). Someone within 0.005 degrees of a cell edge can therefore be filed under the neighbouring cell, and will get that cell's heat, rain and flood alerts and not those of the cell their true position is in. This is unchanged in `047aa1a` and accepted. The reasoning: a weather or flood alert is a statement about a whole cell of some 39 by 20 km, made from a forecast at one point in it, so half a kilometre either side of a cell edge neither cell's forecast is the better one. And nobody is left without a cell: the subscriber is always filed under exactly one, and a cell with a subscriber is always polled.
+**The third kind of area has no allowance, on purpose.** For events that list cells (weather and river floods), `affects` is `cell in self.cells`, and a subscriber's cell is the cell of their rounded position (section 5). Someone within 0.005 degrees of a cell edge can therefore be filed under the neighbouring cell, and will get that cell's heat, rain and flood alerts and not those of the cell their true position is in. This is unchanged at `abb55c5` and accepted. The reasoning: a weather or flood alert is a statement about a whole cell of some 39 by 20 km, made from a forecast at one point in it, so half a kilometre either side of a cell edge neither cell's forecast is the better one. And nobody is left without a cell: the subscriber is always filed under exactly one, and a cell with a subscriber is always polled.
 
 ### 11.4 What goes wrong without it
 

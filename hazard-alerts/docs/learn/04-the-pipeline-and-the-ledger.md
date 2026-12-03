@@ -7,12 +7,12 @@ What you will learn:
 - How DynamoDB is used here: partition and sort keys, the item layouts of the three tables, Query against Scan, and strong against eventual consistency
 - What a conditional write is ("check and write in one step"), and how it makes a counter that cannot drift and a budget that cannot be overshot
 - How the matcher decides whether an event is news: new, resume, duplicate or superseded
-- How the delivery ledger makes sending idempotent (claim, send, record), and the one case no ledger can decide
+- How the delivery ledger makes sending idempotent (claim, send, record), what is checked between the claim and the send, and the one case no ledger can decide
 - What Telegram can answer and what the notifier does with each answer, and how failed messages are recovered
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the pipeline in one picture, INV-4 and INV-5), [chapter 02](02-geohash-and-distance.md) (cells and covers) and [chapter 03](03-the-feeds.md) (`NormalizedHazardEvent`, severity tiers, aliases, the call budget).
 
-Checked against commit `047aa1a` of the code repository. Everything here was proved against moto, a library that imitates AWS inside the test process. **Nothing has been deployed and no message has been sent to Telegram.** What SQS, Lambda, DynamoDB and Telegram really do under load is unproven until Gate C. The statements about how AWS bills and polls queues come from `docs/COST_PROOF.md`, which says they were not read first-hand.
+Checked against commit `abb55c5` of the code repository. Everything here was proved against moto, a library that imitates AWS inside the test process. **Nothing has been deployed and no message has been sent to Telegram.** What SQS, Lambda, DynamoDB and Telegram really do under load is unproven until Gate C. The statements about how AWS bills and polls queues come from `docs/COST_PROOF.md`, which says they were not read first-hand.
 
 ---
 
@@ -237,7 +237,7 @@ The subscriber id in those keys is not the chat id. It is the first 16 hex chara
 
 Two tables clean up after themselves. Event items carry a `ttl` attribute 30 days ahead and delivery items one 14 days ahead (`EVENT_TTL_DAYS`, `DELIVERY_TTL_DAYS`), and DynamoDB deletes expired items on its own. The subscribers table has no expiry: a subscriber stays until they leave.
 
-There is no Scan anywhere in `src/`. The one index, `RecentEvents` on the events table, serves the public map (D-05, [chapter 05](05-the-bot-the-web-page-and-privacy.md)).
+There is no Scan anywhere in `src/`. The one index, `RecentEvents` on the events table, serves the public map (D-05, [chapter 05](05-the-bot-the-web-page-and-privacy.md)). An index holds its own copies of the attributes it is told to carry, and a query on it can return nothing else. Which attributes is decided in one place, the tuple `RECENT_INDEX_ATTRIBUTES` in `dynamo.py`: 13 names, from `source` and `external_id` to `metrics_json`, `source_url` and `issued_at`. The comment above it: "The stack projects exactly these, and so do the test tables, so a field the public feed starts to read but the index does not carry fails a test instead of going missing in production." `infra/stack.py` builds the index from that tuple, the test tables in `tests/support.py` do the same (they used to copy every attribute, which would have hidden a missing one), and `test_the_index_carries_every_field_the_public_feed_reads` in `tests/invariants/test_cost.py` checks that the template projects exactly that list. Section 9 relies on three of those names: `title`, `metrics_json` and `place`.
 
 ### 5.4 What goes wrong without it
 
@@ -277,7 +277,7 @@ D-03 gives the reason: "A subscriber written a moment ago can be missing from it
 
 The pointer `CHAN#tg#<chat> / PTR` holds the cell and the subscriber id, which together are the key of the real item. Both reads say `ConsistentRead=True`. The pointer is written in the same transaction as the subscriber (section 7), so the two cannot disagree.
 
-Strong consistency is used wherever a decision depends on the answer: the tiers of an event in `claim_event`, the alias lookup, the state of a delivery claim. It is not used where a moment's delay is harmless: the matcher's Query of a cell and of the active-cell index are ordinary reads. A person who subscribed a fraction of a second before an event was matched may therefore miss that one event. That is a property of the code as written, not something the tests exercise.
+Strong consistency is used wherever a decision depends on the answer: the tiers of an event in `claim_event`, the alias lookup, the state of a delivery claim, and the notifier's last look at the chat's pointer before it sends (`is_subscribed`, section 14). It is not used where a moment's delay is acceptable: the matcher's Query of a cell and of the active-cell index are ordinary reads. A person who subscribed a fraction of a second before an event was matched may therefore miss that one event. `docs/PROGRESS.md` records this as GAP-17 and accepts it: "A consistent read would double the read cost of every match". The tests do not exercise it.
 
 ### 6.4 What goes wrong without it
 
@@ -347,11 +347,11 @@ Chapter 03 described the Open-Meteo call budget as a circuit breaker and left th
 
 with `:room` set to `limit - units`. Read it as one sentence: add `units` to `used`, provided that `used` does not exist yet (the first call of the day) or is at most `limit - units`. If the condition fails, DynamoDB changes nothing and the function returns `False`. If it holds, the addition has already happened. There is no moment at which two runs can both be told yes for the same remaining room.
 
-The key holds the UTC day, so each day has its own item and starts from nothing. The item expires three days later through `ttl`. Every Open-Meteo request passes through this function before it is sent (`get_locations`, chapter 03).
+The key holds the UTC day, so each day has its own item and starts from nothing. The item expires three days later through `ttl`, set by the day's first reservation (`if_not_exists`). Those three days are counted from the time the caller gives: `reserve_budget` takes an optional last argument `now`, and `RepositoryBudget.reserve` in `src/hazards/handlers/deps.py` passes the poll's own clock, the same moment the day in the key is taken from. Only without it does the function read the real clock. Every Open-Meteo request passes through this function before it is sent (`get_locations`, chapter 03).
 
 ### 8.4 What goes wrong without it
 
-`test_budget_can_never_be_overshot_by_concurrent_reservations` asks for 150 units eighty times against a limit of 8,000:
+`test_budget_reservations_stop_exactly_at_the_cap` in `tests/invariants/test_poll_batching.py` asks for 150 units eighty times against a limit of 8,000:
 
 ```python
     granted = sum(world.repo.reserve_budget(BUDGET_NAME, day, 150.0, 8000.0) for _ in range(80))
@@ -359,7 +359,7 @@ The key holds the UTC day, so each day has its own item and starts from nothing.
     assert world.repo.budget_used(BUDGET_NAME, day) == 7950.0
 ```
 
-Exactly 53 are granted and the counter stops at 7,950. To be precise about what this proves: the eighty requests run one after another, so the test shows that the condition does the arithmetic correctly. That the check and the add cannot be separated by another run is DynamoDB's guarantee for a single update, imitated by moto and not exercised against real concurrency here.
+Exactly 53 are granted and the counter stops at 7,950. The test's name and docstring are precise about what this proves: "One reservation after another, as fast as they come. That the same holds for reservations made at the same moment rests on DynamoDB applying each conditional update atomically; moto cannot show that part." So the test shows that the condition does the arithmetic correctly. That the check and the add cannot be separated by another run is DynamoDB's guarantee for a single update, and it is not exercised against real concurrency here.
 
 ## 9. Is this event news (CON-078)
 
@@ -397,7 +397,7 @@ The memory is the events table: one item per hazard per tier seen, `EVENT#<sourc
                 return "resume"
 ```
 
-If the tier is known and its status is `fanned_out`, the answer is `duplicate`. If the tier is not known, the item is written with status `matching` and the condition `attribute_not_exists(PK)`, the conditional write of section 7. Success is `new`. A failed condition means another run wrote it a moment ago, and the answer is `resume`.
+If the tier is known and its status is `fanned_out`, the answer is `duplicate`, after `_refresh_event` has brought the stored copy up to date (below). If the tier is not known, the item is written with status `matching` and the condition `attribute_not_exists(PK)`, the conditional write of section 7. Success is `new`. A failed condition means another run wrote it a moment ago, and the answer is `resume`.
 
 Follow the plan's example through this, as `test_t_dedupe_2_magnitude_revised_upwards_alerts_again` does. Magnitude 5.4 is an advisory (tier 1), 6.3 a watch (tier 2), 6.6 a warning (tier 3):
 
@@ -410,17 +410,34 @@ Follow the plan's example through this, as `test_t_dedupe_2_magnitude_revised_up
 | M 4.6, a downgrade | 1, 2 | `superseded` | 2 |
 | M 6.6 | 1, 2 | `new`, writes `VER#3` | 3 |
 
-Three alerts for three real changes, and silence for everything else. A revision inside one tier, such as 5.6 to 5.9 (both a watch), is a `duplicate` and says nothing (`test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent`). The stored item is not rewritten in that case, so it keeps the title it was first seen with.
+Three alerts for three real changes, and silence for everything else.
+
+**A duplicate is silent, not ignored.** A revision inside one tier, such as 5.6 to 5.9 (both a watch), alerts nobody. But the public map reads the stored item, and it should show 5.9, not the figure first seen. So before answering `duplicate`, `claim_event` calls `_refresh_event`, whose docstring begins "Keep a known event's stored copy current without alerting anyone". The heart of it:
+
+```python
+        metrics_json = json.dumps(event.metrics, sort_keys=True)
+        if current.get("title") != event.title or current.get("metrics_json") != metrics_json:
+            sets += ["title = :title", "metrics_json = :metrics", "place = :place"]
+            values |= {":title": event.title, ":metrics": metrics_json, ":place": event.place}
+        if int(current.get("ttl", 0)) - int(now.timestamp()) < 7 * 86400:
+            sets.append("#ttl = :ttl")
+            names["#ttl"] = "ttl"
+            values[":ttl"] = ttl
+        if not sets:
+            return
+```
+
+Two things can need a write. If the title or the figures differ from what is stored, the title, the figures and the place are replaced; these are among the attributes the `RecentEvents` index carries (section 5), so the change reaches the map. And an event item expires after 30 days, while a flood can stay in a feed longer and would then look new; so when the item has less than seven days left, its expiry is pushed out again. When neither applies, `sets` is empty and nothing is written. The docstring expects that of "most re-polls": USGS, for example, returns each changed quake for half an hour (chapter 03), and the second and third sight of the same record change nothing. Both changes go in one `update_item`. The position and the radius are not refreshed: they stay as first stored.
+
+`test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent` sends M 5.6 and then M 5.9. The message counts stay at one each, and the item the map reads has the title "M 5.9 - test earthquake" and a magnitude of 5.9 in its figures. The test then sends M 5.9 once more and checks that the table's item count has not changed. To be exact about that last check: it shows that no item was added, which an update to an existing item would not do either, so "a re-poll with nothing new writes nothing" rests on the `if not sets: return` above, not on the test.
 
 **Why two statuses.** The item is written as `matching` before the fan-out and changed to `fanned_out` after it (`mark_fanned_out`). If the matcher dies in between, the event is on record but nobody was told. The next delivery of the same message finds `matching` and answers `resume`, so the fan-out is done again. If some jobs had already gone out, the ledger of section 11 stops them from being sent twice. ADR-0002: "a matcher that died half-way is repeated, not skipped."
 
 **Names first.** Before the claim, the matcher resolves renamed events (chapter 03). `canonical_external_id` keeps one small item per name, `ALIAS#usgs#<name> / ALIAS`, holding the name the event was first stored under. When an event arrives with aliases, all its names are looked up; if any is known, the event is given that first name before it is claimed, and the names not yet known are recorded. In `test_a_renamed_usgs_event_is_the_same_hazard`, `at00test1` is stored first; when `us7000test` arrives listing `at00test1` among its aliases, it is treated as `at00test1`, finds `VER#1` already fanned out, and is a `duplicate`. A later M 6.3 under the new name is still recognised as an upgrade.
 
-**Long events.** An event item expires after 30 days. A flood can stay in a feed longer, and an expired item would make it look new. So when a duplicate arrives and the item has less than seven days left, `claim_event` pushes the expiry out again.
-
 ### 9.4 What goes wrong without it
 
-Keyed on the hazard alone, the revision to M 6.3 would be a repeat and the people nearest a strong earthquake would keep an advisory that understates it. Keyed on hazard and tier but without the `superseded` rule, GDACS revising an earthquake from Red back to Orange (the real `EQ1573141` of chapter 03) would send "warning" to people who were told "emergency" two weeks before. Without the `matching` status, `test_t_dedupe_1_matcher_crash_between_claim_and_fan_out_is_recovered` would fail: it records the event, stops as if the matcher had crashed, and then checks that the retry still alerts all three subscribers, once.
+Keyed on the hazard alone, the revision to M 6.3 would be a repeat and the people nearest a strong earthquake would keep an advisory that understates it. Keyed on hazard and tier but without the `superseded` rule, GDACS revising an earthquake from Red back to Orange (the real `EQ1573141` of chapter 03) would send "warning" to people who were told "emergency" two weeks before. Without the refresh, a quake revised from 5.6 to 5.9 would stay at 5.6 on the public map for as long as it is shown, and a flood that outlived its 30 days would come back as a new hazard and alert everyone again. Without the `matching` status, `test_t_dedupe_1_matcher_crash_between_claim_and_fan_out_is_recovered` would fail: it records the event, stops as if the matcher had crashed, and then checks that the retry still alerts all three subscribers, once.
 
 ## 10. The matcher step by step (CON-079)
 
@@ -446,7 +463,7 @@ The module docstring of `src/hazards/handlers/match_and_dedupe.py` lists the ste
         return 0
 ```
 
-The limits are 6 hours for an earthquake, 48 for a river flood and 24 for a cyclone, volcano, flash rain or heatwave. The reason is the USGS query of chapter 03, which reaches seven days back and returns any record that was edited. D-15: "Every event is stored for the map, but only quakes less than six hours old alert anyone, so an edit to a week-old record pages nobody." The check comes after the claim on purpose: the event is written to the table first (the map reads it from there) and marked as fanned out to zero subscribers, so the next poll finds a `duplicate`. One consequence to know: an upward revision that arrives more than six hours after an earthquake alerts nobody either.
+The limits are 6 hours for an earthquake, 48 for a river flood and 24 for a cyclone, volcano, flash rain or heatwave. The reason is the USGS query of chapter 03, which reaches seven days back and returns any record that was edited. D-15: "Every event is stored for the map, but only quakes less than six hours old alert anyone, so an edit to a week-old record pages nobody." The check comes after the claim on purpose: the event is written to the table first (the map reads it from there) and marked as fanned out to zero subscribers, so the next poll finds a `duplicate`. D-15 states the consequence under "What follows from it": "A magnitude raised into a higher tier more than six hours after the quake alerts nobody either. The revised figure is stored and shown on the map, as is a revision inside the same tier, but no message goes out."
 
 Then the funnel:
 
@@ -465,7 +482,7 @@ Then the funnel:
 4. A subscriber who asked for higher tiers only is skipped (`min_severity`).
 5. `event.affects(...)` is the precise test: for a circle, the real distance against the radius (plus the slack for coordinate rounding explained in chapter 02). A cell is a rectangle and a circle is not, so a subscriber can be in a covering cell and still outside.
 
-Each survivor becomes a `NotificationJob`: the whole event, the subscriber's id, cell, chat id and language, the distance, and a deadline `not_after` three hours ahead (section 14). The job carries everything, "so the notifier never reads the events or subscribers tables".
+Each survivor becomes a `NotificationJob`: the whole event, the subscriber's id, cell, chat id and language, the distance, and a deadline `not_after` three hours ahead (section 14). The job carries everything the notifier needs to render and send. The docstring of `NotificationJob` in `src/hazards/common/models.py` adds "so the notifier never reads the events or subscribers tables"; that is true of the events table, but the notifier does now read one item of the subscribers table, the chat's pointer, as its last check before sending (section 14).
 
 The last lines are ordered with care. `_send_jobs` puts the jobs on the notification queue, and if the queue refuses any of them it raises: "Fail the whole event. It stays "matching" in the events table, so the retry fans out again and the ledger removes repeats." Only when every job is on the queue does `mark_fanned_out` record the event as done.
 
@@ -515,9 +532,18 @@ In `process_job` the answers map directly to actions:
 
 `done` lets the queue delete the job. `retry` reports it as a failed item so it comes back after the visibility timeout, by which time the other run has finished or died (section 12).
 
-After the send, the claim is updated. `finish_delivery` sets the status to `sent` (with Telegram's message id), `undeliverable` or `expired`. If the send certainly did not happen, `release_delivery` deletes the claim, on the condition that it is still `pending`, "so the retry can claim it again".
+Between winning the claim and sending, `process_job` makes two more checks. The whole order is:
 
-> **Docs and code differ.** `docs/DECISIONS.md` (D-02) and ADR-0002 count "one write per message" on the `Deliveries` table, and D-02 derives a speed of about 4 messages a second from the table's 4 write units. In the code an alert that is sent makes two writes there: the claim (`put_item`) and the record (`update_item`). If each counts as one write, the steady speed of a large alert is nearer 2 messages a second than 4. Neither figure has been measured.
+1. **Claim.** `duplicate` ends the job as done; `busy` sends it back to the queue.
+2. **Expiry.** A job past its deadline is recorded as `expired` and not sent (section 14).
+3. **Still subscribed.** A chat that has sent `/stop` since the job was queued is recorded as `unsubscribed` and not sent (section 14).
+4. **Render** the text in the subscriber's language.
+5. **Send.**
+6. **Record** the outcome on the claim, or give the claim back (sections 12 and 13).
+
+Recording is `finish_delivery`, which sets the status to `sent` (with Telegram's message id), `undeliverable`, `expired` or `unsubscribed`. Any of those is final: a later copy of the job finds it and answers `duplicate`. If the send certainly did not happen, `release_delivery` deletes the claim instead, on the condition that it is still `pending`, "so the retry can claim it again".
+
+So an alert that is sent costs two writes to `Deliveries`, the claim (`put_item`) and the outcome (`update_item`). D-02 and ADR-0002 count it that way, and it makes the table's 4 write units the speed limit of a large alert: in D-02's words, "the steady pace is about 2 alerts a second". DynamoDB's burst allowance (up to five minutes of unused capacity, 1,200 writes here) carries the first 600 or so at the notifier's own pace. D-02 therefore puts an event that reaches 1,000 subscribers at about four minutes and one that reaches 5,000 at about forty, and adds: "None of this is measured." The `DynamoThrottles` alarm reports it when it happens, and D-02 notes 9 free units left to add.
 
 ### 11.4 What goes wrong without it
 
@@ -555,7 +581,21 @@ Both cases come down to a choice between two harms, a possible second alert or a
 | A pending claim is stale after | 120 seconds | `config.py` |
 | A job reappears on the queue after | 180 seconds | the queue's visibility timeout |
 
-Take a run that receives a job at second 0, claims it, and is killed. It cannot live past second 30, so the claim is at most 30 seconds younger than the receive. The job reappears at second 180, when the claim is at least 150 seconds old. That is over 120: stale, and the new run takes it over. Now take a duplicate handed to a second run while the first is still working. The claim is seconds old, the second run is told `busy`, and when its copy returns 180 seconds later the claim reads `sent` and the answer is `duplicate`. Were the stale limit above 180, a redelivered job would find the dead run's claim still fresh and be told `busy`. Each such round delays the alert by another three minutes and uses up one of the job's three receives; with a limit long enough, the job would land in the DLQ unsent. This ordering is stated in comments in `config.py` and `infra/stack.py`; no test or audit compares the two numbers.
+Take a run that receives a job at second 0, claims it, and is killed. It cannot live past second 30, so the claim is at most 30 seconds younger than the receive. The job reappears at second 180, when the claim is at least 150 seconds old. That is over 120: stale, and the new run takes it over. Now take a duplicate handed to a second run while the first is still working. The claim is seconds old, the second run is told `busy`, and when its copy returns 180 seconds later the claim reads `sent` and the answer is `duplicate`. Were the stale limit above 180, a redelivered job would find the dead run's claim still fresh and be told `busy`. Each such round delays the alert by another three minutes and uses up one of the job's three receives; with a limit long enough, the job would land in the DLQ unsent.
+
+The two numbers live in two files, so a test ties them together. ADR-0002: "The stale time (120 seconds) must stay below the queue's visibility timeout (180 seconds)." `test_a_redelivered_job_always_finds_an_abandoned_claim_stale` in `tests/invariants/test_cost.py` reads the queue and the notifier from the synthesized template and asserts:
+
+```python
+    assert config.DELIVERY_CLAIM_STALE_SECONDS == 120
+    assert notify["VisibilityTimeout"] == 180
+    assert notify["VisibilityTimeout"] > config.DELIVERY_CLAIM_STALE_SECONDS
+    # AWS asks for at least six times the function's timeout.
+    assert notify["VisibilityTimeout"] >= 6 * notifier["Timeout"]
+    # And one slow send must fit inside what is left of the function's time.
+    assert notifier["Timeout"] > config.TELEGRAM_TIMEOUT_SECONDS + 2
+```
+
+The third line is the ordering of the table above. The last two keep the other numbers of this chapter in step: the visibility timeout is derived from the notifier's 30 seconds in `infra/stack.py`, and section 13 needs room for one 8 second send plus 2 inside those 30. Change one number in one file and the test says which rule broke.
 
 The takeover is itself a conditional write, so two rescuers cannot both win:
 
@@ -613,7 +653,7 @@ Three rows deserve a closer look.
 
 **Blocked means unsubscribed.** A 403 is always treated as permanent. So is a 400 whose description contains "chat not found", "user is deactivated", "bot was kicked" or "chat was deleted". The comment in `process_job`: "The chat is gone or the user blocked the bot. That is an unsubscribe: forget the subscriber, and never retry this job." `delete_by_chat` runs the transaction of section 7, so the cell's counter goes down too. (The wording Telegram uses for a blocked bot is, according to `docs/API_NOTES.md`, not in its official documentation.)
 
-**A rate limit stops the whole batch.** Telegram allows about 30 messages a second in total and 1 a second per chat. The first defence is the trigger's `max_concurrency=2`: at most two batches of ten at a time. If a 429 arrives anyway, the outcome is `retry_and_pause`, and `handle_batch` reports every job still left in the batch as failed without attempting it. Telegram's answer says how many seconds to wait (`retry_after`). The notifier logs that number but does not wait on it; the jobs return when the queue's 180 seconds are up.
+**A rate limit stops the whole batch.** Telegram allows about 30 messages a second in total and 1 a second per chat. The first defence is the trigger's `max_concurrency=2`: at most two batches of ten at a time. If a 429 arrives anyway, the outcome is `retry_and_pause`, and `handle_batch` reports every job still left in the batch as failed without attempting it. Telegram's answer says how many seconds to wait (`retry_after`). The notifier logs that number but does not wait on it; the jobs return when the queue's 180 seconds are up (GAP-16, below).
 
 **Running out of time.** A send may take up to 8 seconds (`TELEGRAM_TIMEOUT_SECONDS`), a batch holds ten jobs and the function is stopped after 30 seconds. So before each job, `handle_batch` asks the Lambda clock:
 
@@ -631,7 +671,7 @@ Three rows deserve a closer look.
 
 `MIN_MILLIS_FOR_A_SEND` is 10,000: the 8 second timeout plus 2. With less than that left, the rest of the batch goes back to the queue untouched, the same path as a rate limit.
 
-One limit of all this: every return to the queue counts as a receive, also for a job that was never attempted. `docs/runbook.md` lists "three rate-limit rounds in a row" among the ways a job reaches the notification DLQ.
+One limit of all this: every return to the queue counts as a receive, also for a job that was never attempted. `docs/PROGRESS.md` records it as GAP-16: "Three rounds in which Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, put jobs that were never tried into the dead-letter queue. A redrive only helps within the three hours a job stays valid. Telegram's `retry_after` is logged but not used." (A throttled claim is an exception inside `process_job`, which `handle_batch` turns into `"retry"` for that job.) The fix it names is to delay the retry by `retry_after`, and not to count an untried job as a failed receive. Neither is built.
 
 ### 13.4 What goes wrong without it
 
@@ -662,6 +702,18 @@ The matcher stamps each job with `not_after = now + timedelta(hours=JOB_MAX_QUEU
 
 The expiry is recorded in the ledger as a final state, so any other copy of the job finds a `duplicate` and stops at once.
 
+A job can also outlive the person's wish to receive it. The matcher read the subscriber when it built the job; between that moment and the send, the person may have sent `/stop`. `/stop` removes the subscriber, the pointer and the cell's count in one transaction (section 7), so the matcher can no longer find them, but a job already waiting on the notification queue carries its own copy of the chat id. So the next check in `process_job`, after the expiry and before the text is rendered, asks whether the chat is still there:
+
+```python
+    if not deps.repo.is_subscribed(job.chat_id):
+        # They sent /stop after this job was queued. /stop means stop.
+        deps.repo.finish_delivery(**ledger, status="unsubscribed", now=now)
+        log("alert_dropped_unsubscribed", hazard_id=job.event.hazard_id)
+        return "done"
+```
+
+`is_subscribed` in `dynamo.py` is "One consistent read of the chat's pointer item", the same pointer of section 6, and strongly consistent for the same reason: a `/stop` acknowledged a moment ago must already count. The job is closed as `unsubscribed` in the ledger, a final state like `expired`. An earlier version had no such check and sent an alert already queued after `/stop` (BUG-016 in [chapter 08](08-bugs-and-known-gaps.md)). D-21 sets out what `/stop` deletes at once and what is left to expire, and this ledger row is among the latter: it stays in `Deliveries` for its 14 days, under the subscriber id derived from the chat ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). The check looks only at whether the chat is subscribed, not where: a person who moved their place after the job was queued still receives the alert for the old one.
+
 The redrive is a small function of its own. `src/hazards/handlers/dlq_redrive.py`:
 
 ```python
@@ -673,9 +725,9 @@ The redrive is a small function of its own. `src/hazards/handlers/dlq_redrive.py
 
 The owner runs it with `make redrive` after fixing whatever caused the failures. `docs/runbook.md` explains why it is safe to run at any time, even twice: "an event already handled is dropped by the events table, a delivery already made is dropped by the ledger, and a job older than three hours is recorded as expired instead of sent."
 
-Read that last clause from the owner's side. A notification job that sat in the DLQ overnight will not be delivered by a redrive; it will be closed as expired. The redrive recovers alerts only when the cause is fixed within three hours of the event being matched. For raw events the age rule of section 10 does the same: a redriven earthquake more than six hours old is stored for the map and alerts nobody. After a long outage the redrive tidies the queues and fills the map. It does not send late alerts, and that is intended.
+Read that last clause from the owner's side. A notification job that sat in the DLQ overnight will not be delivered by a redrive; it will be closed as expired. The redrive recovers alerts only when the cause is fixed within three hours of the event being matched. For raw events the age rule of section 10 does the same: a redriven earthquake more than six hours old is stored for the map and alerts nobody. After a long outage the redrive tidies the queues and fills the map. It does not send late alerts, and that is intended. GAP-16 says the same of the jobs that rate limits and time-outs push into the DLQ: "A redrive only helps within the three hours a job stays valid."
 
-One gap in the proof: no test calls the redrive function itself. The tests show that a dead message put back on its queue by hand behaves correctly. That AWS's move task returns messages to their source queue is taken from its documented behaviour and unproven here.
+What the tests prove of the redrive comes in two parts. `test_redrive_starts_a_move_for_each_dead_letter_queue` in `tests/invariants/test_dlq.py` calls `redrive` with a fake SQS client that records its calls, and checks that it starts one move task per dead-letter queue, each with only a `SourceArn` and no destination. Separately, the tests show that a dead message put back on its queue by hand behaves correctly. What connects the two, that a move task without a destination returns each message to the queue it came from, is AWS's documented behaviour and is unproven here.
 
 ### 14.4 What goes wrong without it
 

@@ -6,14 +6,14 @@ What you will learn:
 - How one stored secret becomes three, using a keyed hash called an HMAC
 - What the bot replies to every command, and where each reply comes from
 - How a place travels from the web page to the bot inside a link, worked by hand for Karachi
-- What is stored about a subscriber, what is never stored or logged, and what `/stop` removes
+- What is stored about a subscriber, what is never stored or logged, what `/stop` removes at once and what only expires
 - Why alerts are fixed templates, and how a test proves every figure in them
 - How the web page is kept safe from text that arrives in a public feed
 - How the one-click unsubscribe link works without a login or a stored token
 
 Before this, read: [chapter 01](01-the-big-picture.md), [chapter 02](02-geohash-and-distance.md) (cells) and [chapter 04](04-the-pipeline-and-the-ledger.md) (the subscriber records and the delivery ledger).
 
-Checked against commit `047aa1a` of the code repository. Nothing in this chapter has run against Telegram or AWS: no message has been sent to Telegram and nothing is deployed. Every behaviour described here is the behaviour of the code under its tests, against a fake Telegram and a mock of AWS.
+Checked against commit `abb55c5` of the code repository. Nothing in this chapter has run against Telegram or AWS: no message has been sent to Telegram and nothing is deployed. Every behaviour described here is the behaviour of the code under its tests, against a fake Telegram and a mock of AWS.
 
 ---
 
@@ -72,7 +72,9 @@ An update is an instruction. A forged update saying "chat 5550001 sent `/stop`" 
     except Exception as exc:
         # Answer 200 anyway. A 5xx makes Telegram send the same update again
         # and again, which would turn one bad update into a retry storm.
-        log("telegram_update_failed", error=f"{type(exc).__name__}: {exc}")
+        # Only the kind of error is logged. Its message can quote what the
+        # person typed or shared, and that does not belong in a log.
+        log("telegram_update_failed", error=type(exc).__name__)
     return _response(200, {"ok": True})
 ```
 
@@ -80,13 +82,13 @@ Three answers are possible.
 
 - **403** when the header is missing or wrong. Nothing else has happened by then: no table was read and no message was sent. The comparison uses `hmac.compare_digest`, which takes the same time whether the first character is wrong or the last. A plain `==` stops at the first difference, and that tiny difference in timing can be measured and used to guess a secret one character at a time.
 - **400** when the body is not JSON. The secret was right, so this came from Telegram or from someone who holds the secret.
-- **200** in every other case, including when `handle_update` raised an exception. The failure is written to the log as `telegram_update_failed` and the update is given up.
+- **200** in every other case, including when `handle_update` raised an exception. The failure is written to the log as `telegram_update_failed` and the update is given up. The log line carries only the kind of exception, such as `ValueError`, and not its message: a message can quote what the person typed or shared, a coordinate for instance, and the logging rule of section 6 forbids that.
 
 ### 2.4 What goes wrong without it
 
 `tests/integration/test_bot_and_web.py`, test `test_requests_without_the_secret_are_refused_and_do_nothing`, sends a request with the wrong secret and one with no header, and checks both get 403, that no message was sent, and that the bot token was never used. `test_a_failing_update_still_answers_200` sends a location whose latitude is the letter `x`, and an update of a kind the bot does not handle, and checks both get 200.
 
-Two limits. A refused request still starts the function, so it still counts as one Lambda invocation: anyone who learns the address can run up the count. That is GAP-14 in [chapter 08](08-bugs-and-known-gaps.md), and the budgets in [chapter 06](06-aws-and-the-zero-dollar-design.md) are the alarm for it. And the log line for a failed update contains the text of the exception, which no test checks for personal data.
+Two limits. A refused request still starts the function, so it still counts as one Lambda invocation: anyone who learns the address can run up the count. That is GAP-14 in [chapter 08](08-bugs-and-known-gaps.md), and the budgets in [chapter 06](06-aws-and-the-zero-dollar-design.md) are the alarm for it. And keeping only the exception's type is a choice in one line of code: no test checks that a failed update's log line holds no personal data. Other handlers still log an exception's message (`job_failed` and `raw_message_failed`, for example), but what they handle is a queued job or event, not text a person typed.
 
 ## 3. One secret, two derived ones (CON-102)
 
@@ -174,7 +176,7 @@ _CHOOSABLE = {"advisory": Severity.ADVISORY, "watch": Severity.WATCH, "warning":
 
 Nobody can set their lowest tier above warning, so nobody can switch emergencies off.
 
-> **Docs and code differ.** `docs/PLAN.md` lists the bot's commands as `/start`, `/location` and `/stop` (Phase 2) and as `/start`, a shared location pin, `/lang`, `/test` and `/stop` (task P2-03). The code has no `/location` command: a place is changed by sharing a location again or by `/start`. `/status`, `/severity` and `/help` are additions. `/severity` follows from D-13 in `docs/DECISIONS.md`; the others have no decision id.
+> **Docs and code differ.** `docs/PLAN.md` lists the bot's commands as `/start`, `/location` and `/stop` (Phase 2) and as `/start`, a shared location pin, `/lang`, `/test` and `/stop` (task P2-03). The code has no `/location` command: a place is changed by sharing a location again or by `/start`. D-19 in `docs/DECISIONS.md` records this ("sharing a location with the bot, at any time, sets or moves the place") and records `/status` and `/help` as additions. `/severity` follows from D-13, which lets subscribers choose their lowest tier from advisory, watch and warning.
 
 ### 4.4 What goes wrong without it
 
@@ -227,7 +229,7 @@ Reading it back is `decode_start_payload`, which first requires the exact shape:
 _PAYLOAD = re.compile(r"^v1-(\d{1,5})-(\d{1,5})-([123])-(en|ur)$")
 ```
 
-The version `v1`, two numbers of one to five digits, a tier of 1, 2 or 3, and one of two languages. It then divides by 100, subtracts 90 and 180, and refuses anything outside the globe: `v1-99999-24700-2-ur` would be latitude 909.99. A refused payload makes the bot answer `bad_link` and ask for a location in the chat. It never guesses. (D-19 gives the example `v1-11486-24701-2-ur`. That is the same latitude with longitude 67.01, not a mistake in either place.)
+The version `v1`, two numbers of one to five digits, a tier of 1, 2 or 3, and one of two languages. It then divides by 100, subtracts 90 and 180, and refuses anything outside the globe: `v1-99999-24700-2-ur` would be latitude 909.99. A refused payload makes the bot answer `bad_link` and ask for a location in the chat. It never guesses. D-19 uses the same example, `v1-11486-24700-2-ur`, and spells it out as Karachi at 24.86, 67.00, from watch upwards, in Urdu.
 
 The JavaScript twin is `encodeStartPayload` in `web/lib.js`, with the same three lines of arithmetic. `lib.js` holds only pure functions, with no page and no network, and is wrapped so that the same file loads in a browser (as `window.HazardLib`) and in Node (as a module). That is what makes it testable from Python: `tests/unit/test_web.py`, test `test_the_page_and_the_bot_agree_on_the_sign_up_link`, starts Node, loads `lib.js`, and asks it for the payload of ten places (Karachi, Sukkur, Islamabad, Mingora, Sydney, Reykjavik, Ushuaia, the point 0,0 and two points next to the poles) at each of three tiers and two languages, 60 payloads. Each must equal what Python gives for the same input, decode back to the rounded place, and fit Telegram's character rule. A second shared function, `geohashBounds`, gives the corners of a cell so the map can draw it; `test_cell_rectangles_on_the_map_match_the_server` compares it with Python's `geohash.decode_bbox` for seven cells.
 
@@ -235,7 +237,9 @@ The JavaScript twin is `encodeStartPayload` in `web/lib.js`, with the same three
 
 If the page wrote the longitude first and the bot read the latitude first, every sign-up would silently subscribe a place on the wrong side of the world, and nothing would crash. `tests/invariants/test_privacy.py`, test `test_the_deep_link_carries_only_the_rounded_location`, pins the Karachi payload to exactly `v1-11486-24700-2-ur`, checks it decodes to (24.86, 67.0, watch, Urdu), and checks five bad payloads are refused: an impossible latitude, version `v2`, tier 4, a fragment of SQL and the empty string. The tier 4 case is the "emergencies always arrive" rule again: a link cannot ask for emergencies only.
 
-The agreement between the two languages is proved for those ten places, not for every number. Run for this chapter on the build machine: for the input 24.865, 67.005 (each exactly half way between two hundredths) JavaScript gives `v1-11487-24701-2-en` and Python gives `v1-11486-24700-2-en`. The two round a half differently: JavaScript multiplies by 100 first and rounds 2486.5 up, while Python rounds the stored binary value, which is a hair below 24.865, down. Nothing breaks, because the bot only ever decodes what the page encoded and never encodes the same place itself, and either answer is within half a hundredth of a degree of the input. But the test's name promises more than its ten places show. The three tests that need Node are skipped, not failed, on a machine without it ([chapter 07](07-tech-stack-and-working-rules.md)).
+The agreement between the two languages is proved for those ten places, not for every number, and on one kind of number they do not agree. Take the input 24.865, 67.005, each written as exactly half way between two hundredths. JavaScript gives `v1-11487-24701-2-en` and Python gives `v1-11486-24700-2-en`. The reason is how a computer stores decimals. The number stored for 24.865 is 24.864999999999998..., a hair below the half. Python's `round` looks at that stored value and goes down, to 24.86. JavaScript first multiplies by 100, the product comes out as exactly 2486.5, and `Math.round` takes a half upwards, to 24.87. Run for this chapter over every value from -180 to 180 that ends in a 5 in the third decimal: the two disagree on 15,706 of them, and JavaScript's answer is the higher one every time.
+
+Nothing breaks, because the bot only ever decodes what the page encoded and never encodes the same place itself, and either answer is within half a hundredth of a degree of the input. The code now says so in two places. The comment on `roundCoordinate` in `web/lib.js` reads "The page's choice is what counts: the bot only reads the link." And `tests/unit/test_web.py`, test `test_a_half_way_value_still_reads_back_as_what_the_page_chose`, pins the case above: the page's payload is `v1-11487-24701-2-en`, the bot decodes it to (24.87, 67.01, watch, English), and Python's own encoder gives something different, with the comment "Nothing depends on that." One detail of the explanation is not quite right: the `lib.js` comment says Python rounds an exact half "to the nearest even digit". That rule exists, but it applies only to a value stored as an exact half, such as 0.125. Values like 24.865 are not stored as exact halves, and among the 15,706 disagreements above Python ends on an odd digit 7,494 times. The four tests that need Node are skipped, not failed, on a machine without it ([chapter 07](07-tech-stack-and-working-rules.md)).
 
 ## 6. Privacy: what is kept and what is not (CON-105)
 
@@ -285,15 +289,60 @@ plus a pointer item from the chat to that item, and a counter of subscribers for
 
 **What `/stop` deletes.** `Repository.delete_by_chat` removes the pointer and the subscriber item and lowers the cell's counter, in one transaction, so no half-deleted state can exist. What is left in the subscribers table is the counter item for the cell, now at zero, with no chat id and no coordinate in it. The same deletion runs from three other places: the one-click link, the bot being blocked or removed, and the notifier when Telegram says a chat can no longer be reached.
 
+The plan's words for this (INV-7) are that `/stop` "deletes the subscriber record immediately". D-21 in `docs/DECISIONS.md` sets out exactly what that covers and what it does not. It has two halves: what goes at once, and what is left to expire.
+
+**What goes at once.** Three things, in the one transaction above: the subscriber item (place, language, lowest tier), the pointer from the chat, and the person's share of the cell's count. From that moment the matcher cannot find the person, so no new alert can be made for them.
+
+That leaves alerts that were made a moment before. The matcher puts one job per subscriber on the notification queue, and a job carries the chat id, the language and the distance with it, so that the notifier can render and send without looking the subscriber up ([chapter 04](04-the-pipeline-and-the-ledger.md)). The model's docstring in `src/hazards/common/models.py` still says the notifier "never reads the events or subscribers tables"; since the fix below, it reads one item of the subscribers table for each job it is about to send. A job that was waiting when the person sent `/stop` would once have been sent anyway. That was BUG-016 in [chapter 08](08-bugs-and-known-gaps.md). Now the notifier asks, just before every send, whether the chat still has a subscription. `src/hazards/common/dynamo.py`:
+
+```python
+    def is_subscribed(self, chat_id: int) -> bool:
+        """One consistent read of the chat's pointer item. The notifier asks
+        this just before sending, so that an alert already waiting in the
+        queue is not sent to someone who has since sent /stop."""
+        item = self._db.get_item(
+            TableName=self._subs,
+            Key=self._pointer_key(chat_id),
+            ConsistentRead=True,
+            ProjectionExpression="PK",
+        ).get("Item")
+        return item is not None
+```
+
+The pointer is the item `/stop` deletes first, so its absence is the sign. The read is **consistent**: DynamoDB normally may answer a read from a copy that is a moment behind, and `ConsistentRead=True` asks for the latest write instead, so a `/stop` sent a second ago is seen. `ProjectionExpression="PK"` asks for the key only, since only the item's existence matters. The notifier, in `process_job` in `src/hazards/handlers/send_telegram.py`, uses it after the expiry check and before the alert is rendered:
+
+```python
+    if not deps.repo.is_subscribed(job.chat_id):
+        # They sent /stop after this job was queued. /stop means stop.
+        deps.repo.finish_delivery(**ledger, status="unsubscribed", now=now)
+        log("alert_dropped_unsubscribed", hazard_id=job.event.hazard_id)
+        return "done"
+```
+
+The job is recorded in the delivery ledger with the outcome `unsubscribed` and counted as done, so it is not retried. The cost is one read per alert sent, on the subscribers table.
+
+**What only expires.** Two things outlive `/stop`, and D-21 tables them:
+
+| What | Where | Gone after |
+|---|---|---|
+| One row per alert: the subscriber id, the hazard, the time, Telegram's message number | `Deliveries` table | 14 days (`DELIVERY_TTL_DAYS`, the table's time to live) |
+| Log lines with the subscriber id and the cell, never the chat id or a coordinate | CloudWatch Logs | 7 days (`RetentionDays.ONE_WEEK` on every function's log group in `infra/stack.py`) |
+
+Neither holds a coordinate or a chat id. Both hold the subscriber id, and D-21 is plain about what that is: the first 16 hex digits of a SHA-256 of `tg:<chat id>`, which "is not a secret and not anonymous: someone who holds the table and guesses a chat id can compute it." It is derived from the chat id on purpose, so that a person who leaves and comes back during a long event is recognised by the ledger and not alerted for that event a second time ([chapter 04](04-the-pipeline-and-the-ledger.md)). A random id would forget them.
+
+Why not delete these too? The ledger rows could be deleted: D-21 offers it to the owner, "at the cost of one query and some writes per unsubscribe", and with it the loss of that protection against a second alert. D-21 offers no such step for the logs; they age out after seven days. D-21 is marked "proposed", so whether "immediately" should also cover the ledger is the owner's call.
+
 ### 6.4 What goes wrong without it
 
 `tests/invariants/test_privacy.py`, test `test_t_priv_1_only_rounded_coordinates_are_ever_stored`, shares the precise address, pushes an earthquake through the whole pipeline so that every table and both queues have seen the subscriber, then reads back everything stored and checks that none of four fragments of the precise numbers (`24.8607`, `67.0011`, `8607343`, `0011364`) appears anywhere. It also captures the log output and checks that neither the chat id nor the strings `24.86` and `67.0` are in it. A property test checks on 200 random points that rounding moves a point by no more than the matcher's slack. `test_t_unsub_1_stop_deletes_the_record_immediately` checks that three items exist after sign-up, that only the bare counter remains after `/stop`, that the next earthquake in that place alerts nobody, and that a second `/stop` is harmless.
 
-Three things remain after `/stop`. None of them holds the subscriber's coordinates. The test above does not cover them, because it reads only the subscribers table:
+`test_t_unsub_1_an_alert_already_queued_is_not_sent_after_stop` covers the queue. It signs up the test chat and a neighbour at the same rounded place, lets an earthquake through the matcher so that two jobs wait in the notification queue, and then sends `/stop` from the test chat before the notifier runs. The test chat receives no alert, the neighbour receives one, the notification queue and its dead-letter queue both end empty, and the test chat's ledger row says `unsubscribed`. Without the check the stopped chat would have received an earthquake alert seconds after the bot confirmed it was unsubscribed.
 
-- The delivery ledger keeps one row per alert already sent, keyed by the subscriber id, until its expiry 14 days later. The id is a hash of the chat id, not a random number, so someone who had both the table and a chat id could match them.
-- An alert that was already waiting in the notification queue carries the chat id, the cell and the distance to the hazard with it, and is still sent, because the notifier does not read the subscribers table.
-- Log lines with the subscriber id and the cell stay for seven days.
+Three limits remain, and are worth knowing:
+
+- Dropping a queued job writes a ledger row: the claim, then the outcome `unsubscribed`. So `/stop` can be followed by a new row under the person's subscriber id, which expires 14 days later like the rest. D-21's table describes the rows as "One row per alert delivered"; in the code, an alert dropped, expired or undeliverable gets a row too.
+- A job that failed three times goes to the notification dead-letter queue, which keeps messages for 14 days (`infra/stack.py`), and a job carries the chat id, the cell and the distance. D-21 does not list it. A redrive after `/stop` would meet the new check and send nothing.
+- The check and `/stop` can cross. If `/stop` arrives in the instant between the notifier's read and Telegram accepting the message, that one alert is still sent. The window is the length of one call to Telegram.
 
 Outside this system, two other parties see something. Searching for a city on the page sends the search text from the visitor's browser to Open-Meteo's geocoder, and looking at the map fetches tiles from OpenStreetMap.
 
@@ -531,13 +580,15 @@ The map of the last seven days is the same for every visitor, and it is the one 
 
 Twelve is 60 minutes divided by 5. `recent_hazards` makes one query for everything issued in the last seven days (`RECENT_FEED_DAYS`), keeps only the highest tier seen of each hazard, and returns the newest first. Its docstring ends "Contains no subscriber data at all": the function reads only the events table. Why the index behind it is keyed by time and not by cell is D-05.
 
+The map shows the stored copy of each tier of an event, so that copy has to follow the feed. A revision into a higher tier is a new item and an alert ([chapter 04](04-the-pipeline-and-the-ledger.md)). A revision inside the same tier, an earthquake going from magnitude 5.6 to 5.9 (both watch), alerts nobody, but the map should still show 5.9. When the matcher meets a known event again, `claim_event` in `src/hazards/common/dynamo.py` calls `_refresh_event`, which rewrites the stored title, figures and place if the title or the figures changed. Its docstring ends "Most re-polls need neither and write nothing": when nothing changed and the expiry is not close, no write is made.
+
 The whole web API is four answers: that list, a health check at `/api/health`, the unsubscribe of section 12, and 404 for everything else. There is no route that lists, counts or looks up subscribers.
 
 On the page, `loadEvents` in `web/app.js` fetches the list, draws each hazard on the map (the cells of a weather or flood event as rectangles, anything else as a circle of its radius) and lists the first eight, with a button to show the rest. If the request fails the page says "The list could not be loaded. Alerts are not affected."
 
 ### 11.4 What goes wrong without it
 
-`tests/integration/test_bot_and_web.py`, test `test_recent_feed_shows_each_hazard_once_at_its_highest_tier`, sends one earthquake at magnitude 5.4 and again at 6.3, another elsewhere, and one that is eight days old. The answer must list two hazards, show the first at its higher tier with magnitude 6.3, leave out the old one, carry the cache header, and contain neither the test subscriber's chat id nor the word `subscriber`. `test_web_api_routes` checks that `/api/subscribers` is a 404. Whether CloudFront really serves the copy for five minutes is configuration that has only been checked as text in the template, not observed.
+`tests/integration/test_bot_and_web.py`, test `test_recent_feed_shows_each_hazard_once_at_its_highest_tier`, sends one earthquake at magnitude 5.4 and again at 6.3, another elsewhere, and one that is eight days old. The answer must list two hazards, show the first at its higher tier with magnitude 6.3, leave out the old one, carry the cache header, and contain neither the test subscriber's chat id nor the word `subscriber`. `test_web_api_routes` checks that `/api/subscribers` is a 404. `tests/invariants/test_dedupe.py`, test `test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent`, sends magnitude 5.6 and then 5.9, checks that each subscriber had one alert, and reads the stored event back with the title `M 5.9 - test earthquake` and the magnitude 5.9 in its figures. It then sends 5.9 again and checks the events table holds no more items than before. That last check counts items, so it proves no new item was made; it would not notice a needless rewrite of an existing one. Whether CloudFront really serves the copy for five minutes is configuration that has only been checked as text in the template, not observed.
 
 ## 12. One-click unsubscribe, and a header the browser must compute (CON-111)
 
@@ -603,7 +654,7 @@ The header is the least proven part of the whole page. The tests call `handle_we
 5. A new template line reads "Stay at least 50 km from the epicentre." Which assertion in T-FMT-1 fails, and what does the failure message call the number?
 6. Why does `drawHazard` build a `<span>` and set its `textContent`, when Leaflet would accept the title as a string?
 7. Why does the page compute a SHA-256 before posting the unsubscribe request, and why can Telegram not use the same private address?
-8. After `/stop`, name one thing about the former subscriber that is still held somewhere in the system, and say why it is not a location.
+8. A person sends `/stop` while an earthquake alert for them is waiting in the notification queue. What stops that alert being sent, and what is still held about the person afterwards, and for how long?
 
 <details>
 <summary>Answers</summary>
@@ -615,6 +666,6 @@ The header is the least proven part of the whole page. The tests call `handle_we
 5. `assert found <= expected` fails with "unexplained {'50'}": the number is in the text and nothing in the event accounts for it (CON-107, `test_t_fmt_1_every_figure_matches_the_event`).
 6. Leaflet parses a string as HTML, and the title comes from a public feed. An element whose text was set with `textContent` shows the characters as they are (CON-108, `drawHazard` in `web/app.js`).
 7. The web API accepts only requests signed by CloudFront, and for a POST the signature needs the hash of the body in the `x-amz-content-sha256` header, which the caller has to supply. A browser can compute it; Telegram cannot be made to send it, so the webhook has its own public address guarded by a secret (CON-111, D-04, `setUpUnsubscribe` in `web/app.js`).
-8. Any of: rows in the delivery ledger keyed by the subscriber id, until they expire after 14 days; a job already waiting in the notification queue, which carries the chat id; log lines with the subscriber id and the cell, for seven days. None contains the subscriber's coordinates: the ledger and the logs hold an id and at most a cell, a job holds a cell and a distance, and the subscriber item with `lat_rounded` and `lon_rounded` was deleted in the same transaction as the pointer (CON-105, `Repository.delete_by_chat` in `src/hazards/common/dynamo.py`).
+8. The notifier calls `Repository.is_subscribed` just before sending. It is a consistent read of the chat's pointer item, which `/stop` deleted, so it returns false; the job is recorded in the ledger as `unsubscribed` and not sent (BUG-016). What is still held, as D-21 lists it: delivery ledger rows under the subscriber id, for 14 days, and log lines with the subscriber id and the cell, for seven days. Neither holds a chat id or a coordinate, but the subscriber id is a hash of the chat id, so someone with the table and a guessed chat id could match them (CON-105, `process_job` in `src/hazards/handlers/send_telegram.py`, D-21 in `docs/DECISIONS.md`).
 
 </details>
