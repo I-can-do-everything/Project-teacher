@@ -440,6 +440,8 @@ Phase 1 is blocked on your signature at Gate A. `docs/PROGRESS.md` says so in on
 
 What "done" means for Phase 0 is recorded as numbers. From `docs/PROGRESS.md`: on 2 December 2026 `make check` ran 122 tests that need no Docker and 35 that do, all passing. From the Gate A report: all three fixture apps boot in the sandbox, and 8 of the security defects planted in them are attacked over HTTP in a test and confirmed real. The other 17 planted defects are tied to exact text in the fixture source but have not yet been found by any tool. Finding them is Phase 1's job and Gate B's measure.
 
+One decision the gate asked of you is already made. On 3 December 2026 you chose the model provider: the Anthropic API as the plan says, or OpenRouter running on free models. The layer that makes that choice a setting was built the same day, ahead of Phase 2 but without any patcher in it ([chapter 09](09-model-providers.md)).
+
 Phase 0 also left work for later tasks, in the "Carried forward" table of `docs/PROGRESS.md`. [Chapter 08](08-bugs-and-known-gaps.md) goes through it.
 
 ### 12.4 What goes wrong without it
@@ -458,7 +460,7 @@ Every chapter cites files by path. This section is where you learn the shape onc
 
 ### 13.3 The map as it is on disk
 
-At commit `e07ec5c`, on the branch `claude/vigilant-dirac-bzazub`:
+At commit `dcad2f3`, on the branch `claude/vigilant-dirac-bzazub`:
 
 ```text
 README.md  CLAUDE.md  Makefile  package.json  pnpm-workspace.yaml  pnpm-lock.yaml
@@ -480,11 +482,14 @@ packages/
     gateway_script.ts   the program that runs in the gateway container
     fence.ts            the baseline and the fenced patch                 INV-1
     stacks/             postgres.ts, supabase_lite.ts, mock_llm.ts: the backends a target needs
+    llm/                the model providers: Anthropic, or OpenRouter on free models
   cli/src/
     index.ts            the unvibe command
     commands/doctor.ts  checks that this machine can run the sandbox
+    commands/llm.ts     unvibe llm models and unvibe llm check
 tests/
-  unit/                 scorecard, run store, CLI
+  unit/                 scorecard, run store, CLI, the model providers
+  live/                 the opt-in check against the real OpenRouter (make check-live)
   invariants/           evid, isol, nocheat, git, browser, sandbox.docker, fence.docker
   helpers/temp_repo.ts  throwaway git repositories for tests
   fixtures/
@@ -495,7 +500,7 @@ tests/
     boot.docker.test.ts boots all three and attacks the security defects
 docs/
   PLAN.md  PROGRESS.md  API_NOTES.md
-  adr/    0001 to 0004
+  adr/    0001 to 0005
   gates/  gate-a.md
 ```
 

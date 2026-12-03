@@ -7,8 +7,9 @@ What you will learn:
 - The five more found after every test was green, while this folder was being written, and the commit that fixed them
 - The difference between a design defect, a code defect and an operational issue, and why each story is labelled honestly
 - How a rule that is too strict and a rule that is too loose are found by the same kind of test, and why a fix for one can cause the other (BUG-003 and BUG-005)
-- Why seven of the thirteen were found by no test at all, and what that says about green tests
-- The fifteen known gaps at Gate A, with the task or the owner decision that closes each
+- Why seven of the fifteen were found by no test at all, and what that says about green tests
+- The two found while the model providers were built, by a test and by reading a real model list
+- The known gaps, with the task or the owner decision that closes each, and the one the provider decision closed
 - The lessons to carry to other projects
 
 Before this, read: [chapter 02](02-the-sandbox.md) (the sandbox, where BUG-001, BUG-002 and BUG-007 live), [chapter 04](04-worktrees-and-the-regression-fence.md) (the fence and `verifyFixBranch`) and [chapter 05](05-the-diff-guard-and-the-no-cheat-scan.md) (the diff guard, where BUG-003 to BUG-005 live).
@@ -27,7 +28,7 @@ Each bug carries one of three labels.
 - A **code defect** is code that does not do what was intended.
 - An **operational issue** is a failure caused by a service outside the repository, which the code should have expected.
 
-After the bugs come the known gaps (section 7): things the plan asks for that the code does not do yet, or limits that Gate A found. A gap is not a bug. It is scheduled work or a pending decision.
+After the bugs come the known gaps (section 8): things the plan asks for that the code does not do yet, or limits that Gate A found. A gap is not a bug. It is scheduled work or a pending decision.
 
 ## 2. Found by looking: one before the tests existed, one after they were green
 
@@ -529,7 +530,39 @@ export async function verifyBaseline(appUrl: string, baseline: Baseline): Promis
 
 **How the fix was proved.** By the type checker more than by a test: `verifyBaseline` no longer accepts a list, so no caller can pass a different one. `T-FENCE-1` and `browser.test.ts` pass with the new signature. No test yet has a fixture page that calls a second origin, so the "same list" property is held by the code's shape, not by a running check. That is stated here rather than claimed.
 
-## 6. Lessons
+## 6. Round 3: found while building the model providers
+
+On 3 December 2026 the model provider layer was added ([chapter 09](09-model-providers.md)). Both defects below were found and fixed before it was committed, so, like round 1, they have no fixing commit of their own: the fix is inside `dcad2f3`. Unlike round 1, both were found by something that ran, not by reading.
+
+### BUG-014. A reply from a known paid model was accepted when OpenRouter reported zero cost (fixed inside dcad2f3)
+
+Label: code defect.
+
+**What went wrong.** The free-only check after a reply first trusted the reported cost. Reconstructed from the session: a reply from a model the catalog lists with prices passed, as long as OpenRouter reported a cost of exactly zero. A reported cost of zero from a paid model is not something to rely on: an account can carry its own provider keys, for one, and then OpenRouter's cost says nothing about the bill.
+
+**How it was found.** By a unit test written for the opposite reason. It meant to send a paid model's reply with no cost reported, but a default parameter turned "no cost" into a cost of zero, and the reply was accepted. The test failed with "promise resolved instead of rejecting", and the cause was in the provider, not only in the test.
+
+**Why it mattered.** "Free models only" is a promise about money. A rule that lets a known paid model through on the strength of one number is not that promise.
+
+**The fix.** The catalog decides first: a model it knows is judged by its prices, and the reported cost only decides for a model the catalog does not know. [Chapter 09](09-model-providers.md), CON-081, quotes the code.
+
+**How the fix was proved.** `tests/unit/llm_openrouter.test.ts`, "discards a reply that cost money, or that came from a model that is not free", now sends a paid model's reply both with no cost and with a cost of zero, and both are refused. The rule was then broken on purpose, and this test failed.
+
+### BUG-015. Two music models counted as free text models (fixed inside dcad2f3)
+
+Label: design defect.
+
+**What went wrong.** The first `isFreeModel` asked only that every price be zero and that the model's outputs include text. Google's `lyria-3-pro-preview` and `lyria-3-clip-preview` list zero text prices and produce text and audio. They were listed among the free models.
+
+**How it was found.** By running `unvibe llm models` against the real OpenRouter catalog and reading the list.
+
+**Why it mattered.** `openrouter/free` would never pick them, but a user picking from the list could, and a code patch sent to a music model wastes a slot of a daily free quota at best.
+
+**The fix.** A free model must write only text: its output list must be exactly `["text"]`.
+
+**How the fix was proved.** A catalog entry with text and audio outputs and zero prices was added to the unit test and is refused. `unvibe llm models` now lists 13 models instead of 15.
+
+## 7. Lessons
 
 - **Test the assumption before writing the code that rests on it.** BUG-001 cost one probe because it was found first. Found later, it would have been a rewrite of the sandbox and a false Gate A.
 - **Green tests prove what they test.** BUG-002 sat beside thirteen passing sandbox tests. It was found by writing down, in plain words, what was not covered. Keep doing that at every gate.
@@ -543,9 +576,11 @@ export async function verifyBaseline(appUrl: string, baseline: Baseline): Promis
 - **Look at what is passed, not only at what is called.** BUG-010. A safe function can be handed an unsafe one.
 - **Whatever git cannot see, nothing downstream can check.** BUG-012. Ignored files escape the diff, the commit and the sandbox copy alike.
 - **A comparison needs the same conditions on both sides.** BUG-013. Fix the conditions into the thing being compared, as the baseline now carries its allow-list, so no caller can get them wrong.
-- **Label honestly.** Of the thirteen, four are design defects and one is an operational issue. Calling everything a "bug in the code" would hide where the thinking went wrong.
+- **"Free" is a claim about money; check it against the price list, not against a reported number.** BUG-014.
+- **Read the real output of a tool before trusting it.** BUG-015 was in plain sight in the first list the command printed.
+- **Label honestly.** Of the fifteen, five are design defects and one is an operational issue. Calling everything a "bug in the code" would hide where the thinking went wrong.
 
-## 7. Known gaps that are still open
+## 8. Known gaps that are still open
 
 These come from two lists in the Unvibe repository: "What is not covered" in `docs/gates/gate-a.md` and "Carried forward" in `docs/PROGRESS.md`. Five items appear in both.
 
@@ -593,10 +628,6 @@ It rejects some harmless patches: reformatting outside JSX, adding state to an e
 
 The plan asks for a score from 0 to 100 and gives no weights. The ones in `packages/core/src/scorecard.ts` are a first guess ([chapter 03](03-evidence-the-scorecard-and-the-run-store.md)). **Closed by:** Gate B, which calibrates them on the fixtures.
 
-### GAP-012. Which model provider Phase 2 uses
-
-The plan names the Anthropic API. Nothing in the code uses a model yet. The environment Phase 0 was built in has no Anthropic key. **Closed by:** an owner decision before `P2-01`.
-
 ### GAP-013. Swapping one `any` for another passes the no-cheat scan
 
 The `any-escape` rule compares how many `any` types a file has before and after, not where they are. A patch that removes one and adds another, say on an auth payload, is not flagged. Listed as a known limit in the Gate A report, section "Found after the first version of this report". **Closed by:** no task yet. A fix would compare positions or the surrounding code, at the cost of noise when code moves.
@@ -609,9 +640,17 @@ Replacing `expect(total).toBe(42)` with `expect(true).toBe(true)` keeps the coun
 
 BUG-007's fix is tested on its normal path only. Same source. **Closed by:** no task yet. A test would need a stand-in registry that answers 429.
 
-## 8. Closed gaps
+### GAP-016. No model has answered a real request yet
 
-None yet. When a gap is closed it moves here with the commit that closed it, and keeps its number.
+The model providers are tested against fake servers only. The OpenRouter key saved in the build environment is rejected by OpenRouter (`401 "User not found."`), and there is no Anthropic key there, so `make check-live` and `unvibe llm check` stopped at the key on 3 December 2026 (`docs/API_NOTES.md`). **Closed by:** a run of `make check-live` with a working `OPENROUTER_API_KEY`, and of `unvibe llm check` with Anthropic credentials, on your machine.
+
+## 9. Closed gaps
+
+When a gap is closed it moves here with the commit that closed it, and keeps its number.
+
+### GAP-012. Which model provider Phase 2 uses (closed in dcad2f3)
+
+The plan names the Anthropic API, and Gate A asked you to choose before `P2-01`. You chose on 3 December 2026: the Anthropic API, or OpenRouter running on free models, by environment variable. ADR 0005 records it, and [chapter 09](09-model-providers.md) teaches the layer. The live run is GAP-016.
 
 ---
 
@@ -621,7 +660,7 @@ None yet. When a gap is closed it moves here with the commit that closed it, and
 
 > **Not in the repository.** The Unvibe repository records the findings behind BUG-001, BUG-002 and BUG-007 in `docs/API_NOTES.md`, the ADRs and the Gate A report. It has no record of BUG-003 to BUG-006 or BUG-008 as defects, because they were fixed before the first commit. This chapter is the only place those five are written down. Round 2 is recorded in the repository too: the commit message of `e07ec5c` and the Gate A report's section "Found after the first version of this report".
 
-> **Two lists, one set.** The Gate A report lists 10 things not covered, and `docs/PROGRESS.md` carries 7 items forward. Five are the same. Section 7 merges them into 12 gaps, and three limits the Gate A report added later make 15. GAP-011 and GAP-012 are in `PROGRESS.md` only; GAP-001, GAP-002, GAP-003, GAP-009 and GAP-010 are in the gate report only.
+> **Two lists, one set.** The Gate A report lists 10 things not covered, and `docs/PROGRESS.md` carries 7 items forward. Five are the same. Section 8 merges them into 12 gaps, three limits the Gate A report added later make 15, and the model providers added one more. GAP-011 and GAP-012 are in `PROGRESS.md` only; GAP-001, GAP-002, GAP-003, GAP-009 and GAP-010 are in the gate report only.
 
 > **A gap that is not on either list.** 17 of the 25 planted defects are anchored to source and not yet demonstrated by any tool. The Gate A report says so in its section on the fixtures, not in "What is not covered". [Chapter 06](06-the-fixture-apps.md), section 10, explains it.
 
@@ -644,6 +683,8 @@ None yet. When a gap is closed it moves here with the commit that closed it, and
 | BUG-011 | `test.only`, `fit` and `fdescribe` were not counted as skipping tests (code defect) | `e07ec5c` |
 | BUG-012 | A patch that wrote only git-ignored files came back as "no change" and left them behind (code defect) | `e07ec5c` |
 | BUG-013 | The baseline was recorded and verified under different browser allow-lists, one with a database port (code defect) | `e07ec5c` |
+| BUG-014 | A reply from a known paid OpenRouter model was accepted when the reported cost was zero (code defect) | inside `dcad2f3` |
+| BUG-015 | Two music models counted as free text models (design defect) | inside `dcad2f3` |
 | GAP-001 | Tested on one machine, not on the owner's Mac | Owner runs `make check` (Gate A, decision 3) |
 | GAP-002 | Docker Engine 28 or newer is required | Not closed: a requirement, checked by `unvibe doctor` |
 | GAP-003 | Chromium's sandbox was off on the root build machine | First run under a normal user (with GAP-001) |
@@ -655,10 +696,11 @@ None yet. When a gap is closed it moves here with the commit that closed it, and
 | GAP-009 | The diff guard rejects some harmless patches | No task: deliberate (ADR 0002) |
 | GAP-010 | Windows is untested | No task |
 | GAP-011 | The scorecard weights are provisional | Gate B |
-| GAP-012 | The model provider for Phase 2 is undecided | Owner decision before `P2-01` |
+| GAP-012 | The model provider for Phase 2 was undecided | Closed in `dcad2f3`: Anthropic, or OpenRouter on free models (ADR 0005) |
 | GAP-013 | Swapping one `any` for another passes the no-cheat scan | No task yet |
 | GAP-014 | An assertion that cannot fail is not detected | No task yet; first needed by `P2-03` |
 | GAP-015 | No test exercises the retry on a rate-limited image pull | No task yet |
+| GAP-016 | No model has answered a real request yet | `make check-live` with a working key, on your machine |
 
 ## Check your understanding
 
@@ -679,6 +721,6 @@ None yet. When a gap is closed it moves here with the commit that closed it, and
 4. BUG-005 was caught by two tests under "what a visual patch may do" (they expected no violations). BUG-003 was caught by "change form semantics or navigation targets" under "what a visual patch may not do". With only the "may not" half, BUG-005 would never have been noticed, and with only the "may" half, the fix for BUG-005 would have shipped with BUG-003 in it.
 5. Because the rejection came only from removing `{p.name}`. A patch that added a new value without removing anything would have been accepted. The test case added for the fix, `<code>{userId}</code>` next to the unchanged `{p.name}`, isolates exactly that and now expects `["behaviour-added"]`.
 6. The retry path. No test makes a registry answer 429, so the loop's second, third and fourth attempts have never run under test. Only the normal path through `ensureImage` is exercised by the Docker tests (section 4). It is now listed as GAP-015.
-7. They had to explain each rule, so they asked what it does not cover and tried those inputs by hand: a new file with a `<script>`, a callback passed by name. The tests only held the cases their author had thought of (section 5, "Explaining code is a test of its own" in section 6). The fix for BUG-013 relies on the type signature: `verifyBaseline(appUrl, baseline)` takes no allow-list, so no caller can pass a different one. No test has a page that calls a second origin, and section 5 says so.
+7. They had to explain each rule, so they asked what it does not cover and tried those inputs by hand: a new file with a `<script>`, a callback passed by name. The tests only held the cases their author had thought of (section 5, "Explaining code is a test of its own" in section 7). The fix for BUG-013 relies on the type signature: `verifyBaseline(appUrl, baseline)` takes no allow-list, so no caller can pass a different one. No test has a page that calls a second origin, and section 5 says so.
 
 </details>

@@ -24,12 +24,13 @@ says so.
 | 06 | [The fixture apps](06-the-fixture-apps.md) | The three deliberately broken apps, the 25 planted defects one by one, the security defects explained from zero, and how the boot test proves they are real |
 | 07 | [Tech stack and working rules](07-tech-stack-and-working-rules.md) | Every tool in use and why, the version pins, `make check` as the only gate, the documents, the working rules, the branches, and how to run everything |
 | 08 | [Bugs and known gaps](08-bugs-and-known-gaps.md) | Every defect found while building Phase 0 and while writing this folder, as a story, and the gaps that are still open with the task or decision that closes each |
+| 09 | [Model providers](09-model-providers.md) | The model's narrow job, the Anthropic and OpenRouter providers behind one contract, how "free models only" is checked before and after every request, rate limits and fallbacks, JSON that validates, keeping secrets out of prompts, and the live check |
 | 99 | [Concept index](99-concept-index.md) | Every concept with the chapter that teaches it, and a glossary. Numbered 99 so that new chapters never push it along |
 
 Read 01 first. Chapters 02 to 05 each stand on 01 and can be read in any
 order, though 04 uses the sandbox from 02 and the guards from 05. Read 06
 after 02. Chapter 07 can be read at any point. Chapter 08 assumes 02, 04 and
-05. Chapter 99 is for looking things up.
+05. Chapter 09 assumes 01 and 02. Chapter 99 is for looking things up.
 
 ## How to use this folder
 
@@ -48,7 +49,7 @@ after 02. Chapter 07 can be read at any point. Chapter 08 assumes 02, 04 and
 
 | Prefix | Meaning | Where it lives |
 | --- | --- | --- |
-| `CON-nnn` | A concept the owner must understand. Numbered in the order first taught | Chapters 01 to 07, indexed in 99 |
+| `CON-nnn` | A concept the owner must understand. Numbered in the order first taught | Chapters 01 to 07 and 09, indexed in 99 |
 | `BUG-nnn` | A defect found and fixed, told as a story | Chapter 08 |
 | `GAP-nnn` | Something the plan asks for that the code does not do yet, with the task or decision that closes it | Chapter 08 |
 | `INV-n` | One of the six invariants of the build plan | Chapter 01 |
@@ -66,4 +67,4 @@ repository, under `unvibe/`, so the teaching material never mixes with the
 code it describes. Paths in the chapters are relative to the code
 repository's root.
 
-<!-- learn: verified-commit=e07ec5c date=2026-12-02 -->
+<!-- learn: verified-commit=dcad2f3 date=2026-12-03 -->

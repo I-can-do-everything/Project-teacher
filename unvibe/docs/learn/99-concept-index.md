@@ -124,6 +124,18 @@ of [chapter 08](08-bugs-and-known-gaps.md). The 25 planted defects (`SD-nn`,
 | CON-077 | Branches and commits in the Unvibe repository | [07, Section 11](07-tech-stack-and-working-rules.md#11-branches-and-commits-in-the-unvibe-repository-con-077) |
 | CON-078 | Running it: setup, doctor, check, local.mk | [07, Section 12](07-tech-stack-and-working-rules.md#12-running-it-setup-doctor-check-localmk-con-078) |
 
+### Chapter 09: Model providers
+
+| ID | Concept | Where |
+| --- | --- | --- |
+| CON-079 | The model's bounded job, and the one provider contract | [09, Section 1](09-model-providers.md#1-the-models-bounded-job-and-the-provider-contract-con-079) |
+| CON-080 | Two providers: the Anthropic SDK with refusal fallbacks, and OpenRouter with its free router | [09, Section 2](09-model-providers.md#2-two-providers-the-anthropic-sdk-and-openrouter-con-080) |
+| CON-081 | Free means every price zero and text only, checked before the request and after the reply | [09, Section 3](09-model-providers.md#3-what-free-means-and-the-two-checks-con-081) |
+| CON-082 | Rate limits, Retry-After, retries and fallback models | [09, Section 4](09-model-providers.md#4-rate-limits-retries-and-fallback-models-con-082) |
+| CON-083 | JSON that validates against a schema, with the reason sent back on failure | [09, Section 5](09-model-providers.md#5-json-that-validates-completejson-con-083) |
+| CON-084 | No host secret in a prompt, and what a free model's host may keep | [09, Section 6](09-model-providers.md#6-keeping-secrets-out-of-prompts-and-what-free-hosts-may-keep-con-084) |
+| CON-085 | Choosing a provider from the environment, the `llm` commands, and the opt-in live check | [09, Section 7](09-model-providers.md#7-choosing-a-provider-from-the-environment-and-the-live-check-con-085) |
+
 ## 2. Glossary
 
 | Term | Meaning |
@@ -141,6 +153,7 @@ of [chapter 08](08-bugs-and-known-gaps.md). The 25 planted defects (`SD-nn`,
 | CORS | Cross-origin resource sharing. The browser rule that decides whether a page on one origin may read a response from another |
 | Discriminated union | A type that is one of several shapes, told apart by one field. A proof is told apart by `kind`. Chapter 03 |
 | E2E | End to end. A test that drives the whole app through a browser |
+| Fallback model | A second model tried when the first cannot answer: refused, rate limited or offline. Chapter 09 |
 | Fixture | A small app written to be tested against. Unvibe has three broken ones. Chapter 06 |
 | Gate | A written checkpoint with pass criteria where work stops for the owner's review. Chapter 01 |
 | GoTrue | The auth service Supabase uses. It signs users up and issues their tokens. Chapter 02 |
@@ -154,14 +167,19 @@ of [chapter 08](08-bugs-and-known-gaps.md). The 25 planted defects (`SD-nn`,
 | LLM | Large language model |
 | Mass assignment | Writing every field of a request body to the database, so a caller can set fields that were never meant to be theirs. Chapter 06 |
 | Mutation check | Breaking the code on purpose to confirm that a test fails. Chapters 02 and 07 |
+| OpenRouter | A service with one API in front of hundreds of models from many companies, some of them free. Chapter 09 |
 | Pillar | One of the four areas Unvibe audits and fixes: visual, functional, security, production. Chapter 01 |
 | PostgREST | The service that turns a Postgres database into a REST API. Supabase's data API is PostgREST. Chapter 02 |
 | Precision | Of the things a scanner reported, the share that are real. Chapter 06 |
+| Rate limit | A cap on how many requests a service accepts per minute or per day. Going over it returns HTTP 429. Chapter 09 |
 | Recall | Of the real defects, the share a scanner found. Chapter 06 |
 | RLS | Row level security. Postgres rules, called policies, that decide which rows each user may read or write. Chapter 06 |
 | Sandbox | The isolated place a target app is built and run. Chapter 02 |
+| Schema | A description of the shape data must have. Zod schemas in this project. Chapters 03 and 09 |
+| SDK | Software development kit: the library a company publishes for calling its own API. Chapter 09 |
 | Service-role key | The Supabase key that bypasses row level security. It belongs on a server only. Chapter 06 |
 | SQL | Structured query language, the language of relational databases |
+| Structured output | A model feature that constrains the reply to a given JSON Schema. Chapter 09 |
 | Tar | An archive format that packs many files into one stream. The source enters the sandbox as a tar. Chapter 02 |
 | Tenant | One customer of an app, whose data must stay apart from every other customer's. Chapter 06 |
 | Trailer (git) | A `Key: value` line at the end of a commit message. Unvibe uses `Unvibe-Pillar` and `Unvibe-Run`. Chapter 04 |
@@ -172,5 +190,5 @@ of [chapter 08](08-bugs-and-known-gaps.md). The 25 planted defects (`SD-nn`,
 
 ## Concepts covered
 
-This chapter introduces no concepts of its own. It indexes the 78 concepts of
-chapters 01 to 07.
+This chapter introduces no concepts of its own. It indexes the 85 concepts of
+chapters 01 to 07 and 09.

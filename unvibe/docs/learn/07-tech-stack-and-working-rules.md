@@ -142,24 +142,27 @@ The invariants are only as real as their tests (chapter 01, CON-004). Two of the
 
 ### 3.3 How this project does it
 
-The split is by file name. A test that needs Docker ends in `.docker.test.ts`.
+The split is by file name. A test that needs Docker ends in `.docker.test.ts`. A test that calls a real outside service, the model provider, ends in `.live.test.ts` and runs only when asked ([chapter 09](09-model-providers.md), CON-085).
 
 `package.json`, scripts:
 
 ```json
-    "test:fast": "vitest run --exclude '**/*.docker.test.ts'",
+    "test:fast": "vitest run --exclude '**/*.docker.test.ts' --exclude '**/*.live.test.ts'",
     "test:docker": "vitest run --no-file-parallelism tests/**/*.docker.test.ts",
 ```
 
 `--no-file-parallelism` makes Vitest run one test file at a time. Each Docker test file boots its own sandbox and builds an app in it, and three of those at once would fight over the processor.
 
-The layout and the counts, from the run of 2 December 2026:
+The layout and the counts, from the run of 3 December 2026:
 
 | Folder | File | Tests | Needs |
 | --- | --- | --- | --- |
 | `tests/unit/` | `scorecard.test.ts` | 4 | nothing |
 | | `run_store.test.ts` | 4 | nothing |
 | | `cli.test.ts` | 2 | `tsx` |
+| | `llm_openrouter.test.ts` | 11 | nothing: a fake OpenRouter |
+| | `llm_anthropic.test.ts` | 4 | nothing: the real SDK against a fake server |
+| | `llm_json.test.ts` | 7 | nothing |
 | `tests/invariants/` | `evid.test.ts` (`T-EVID-1`) | 10 | nothing |
 | | `isol.test.ts` (`T-ISOL-1`) | 38 | git |
 | | `nocheat.test.ts` (`T-NOCHEAT-1`) | 18 | git |
@@ -168,9 +171,10 @@ The layout and the counts, from the run of 2 December 2026:
 | | `sandbox.docker.test.ts` (`T-SANDBOX-1`) | 13 | Docker |
 | | `fence.docker.test.ts` (`T-FENCE-1`) | 8 | Docker, Chromium |
 | `tests/fixtures/` | `planted.test.ts` | 34 | nothing |
+| `tests/live/` | `openrouter.live.test.ts` | 4 | the real OpenRouter and a key; only `make check-live` |
 | | `boot.docker.test.ts` | 14 | Docker |
 
-That is 122 tests in 9 files without Docker and 35 tests in 3 files with it. `docs/PROGRESS.md` gives the times on the build machine: about 15 seconds and about 2 minutes 15 seconds.
+That is 144 tests in 12 files without Docker and 35 tests in 3 files with it, and 4 live tests in 1 file that only `make check-live` runs. `docs/PROGRESS.md` gives the times on the build machine: about 15 seconds and about 2 minutes 15 seconds.
 
 "Fast" does not mean "pretend". The git tests create real throwaway repositories with `tests/helpers/temp_repo.ts`, and `browser.test.ts` launches a real browser against a real local server.
 
@@ -254,9 +258,10 @@ All the targets:
 | Target | What it does |
 | --- | --- |
 | `make setup` | Installs dependencies from the lockfile and downloads the Chromium that Playwright drives |
-| `make check-fast` | Format check, lint, type check, the 122 tests that need no Docker |
+| `make check-fast` | Format check, lint, type check, the 144 tests that need no Docker |
 | `make check-docker` | The 35 tests that need Docker. Fails if Docker is not running |
 | `make check` | Both of the above. The default target, so plain `make` runs it |
+| `make check-live` | The opt-in tests against the real OpenRouter. Needs `OPENROUTER_API_KEY`. Not part of `make check` ([chapter 09](09-model-providers.md), CON-085) |
 | `make gate-a` | Every test in `tests/invariants/`, one file at a time |
 | `make format` | Rewrites files into Prettier's layout |
 | `make clean-sandbox` | Removes containers and networks a crashed run left behind |
@@ -279,13 +284,14 @@ Unvibe's whole premise is distrust of unread code. Its own list is short on purp
 
 ### 6.3 How this project does it
 
-`@unvibe/core` has three runtime dependencies (`packages/core/package.json`), meaning libraries the product itself needs to work: `playwright` at `1.63.0`, `typescript` at `5.9.3`, and `zod` at `^4.6.0`.
+`@unvibe/core` has four runtime dependencies (`packages/core/package.json`), meaning libraries the product itself needs to work: `@anthropic-ai/sdk` at `^1.17.0`, `playwright` at `1.63.0`, `typescript` at `5.9.3`, and `zod` at `^4.6.0`.
 
 | Library | What it is | Where Unvibe uses it |
 | --- | --- | --- |
 | `zod` | A library for describing the shape of data and checking unknown input against it | `types.ts`: the schemas for `Finding` and the four proof kinds ([chapter 03](03-evidence-the-scorecard-and-the-run-store.md), CON-028) |
 | `typescript` | The TypeScript compiler, used here as a library that can parse source code into a syntax tree | `diff_guard.ts` and `nocheat.ts`, both with `import ts from "typescript";` ([chapter 05](05-the-diff-guard-and-the-no-cheat-scan.md), CON-046) |
 | `playwright` | A library that launches and drives a real browser | `fence.ts`: walking the app, and the `checkBrowser` function `doctor` calls ([chapter 04](04-worktrees-and-the-regression-fence.md), CON-040) |
+| `@anthropic-ai/sdk` | Anthropic's official library for calling Claude | `llm/anthropic.ts`, added on 3 December 2026 with the model providers. OpenRouter needs no library: it is called with Node's own `fetch` ([chapter 09](09-model-providers.md)) |
 
 `typescript` appearing as a runtime dependency looks odd. Usually it is only a development tool. Here the product itself reads other people's code, and the compiler is the reader.
 
@@ -468,7 +474,7 @@ This section is about Unvibe's own repository, not about the branches Unvibe cre
 
 ### 11.3 How this project does it
 
-At the verified commit there are two branches and four commits.
+At the verified commit there are two branches and five commits.
 
 | Branch | Commit | What it holds |
 | --- | --- | --- |
@@ -476,6 +482,7 @@ At the verified commit there are two branches and four commits.
 | `claude/vigilant-dirac-bzazub` | `413131a` "Build Phase 0: core contracts, sandbox, fence, guards and fixtures" | The monorepo, both packages, the fixtures, every test, the README and `CLAUDE.md` |
 | | `4876a2f` "Document Phase 0 and write the Gate A report" | `PROGRESS.md`, `API_NOTES.md`, the four ADRs, `gates/gate-a.md` |
 | | `e07ec5c` "Close five holes found while writing the teaching chapters" | Fixes in `diff_guard.ts`, `nocheat.ts`, `fence.ts`, `worktree.ts` and `sandbox.ts`, their tests, and the doc corrections, including a new section of the Gate A report |
+| | `dcad2f3` "Add model providers: Anthropic, or OpenRouter on free models" | `packages/core/src/llm/`, the `llm` commands, `make check-live`, ADR 0005 ([chapter 09](09-model-providers.md)) |
 
 So if you open the repository on GitHub and look at the default branch, you see the plan and nothing else. Phase 0 is on the work branch. Nothing has been merged into `main`, which fits the gate: the work is waiting for your review.
 
