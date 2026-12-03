@@ -91,7 +91,7 @@ the concepts in order.
 | CON-075 | Strong and eventual consistency; a pointer item in place of an index | [04, section 6](04-the-pipeline-and-the-ledger.md#6-strong-and-eventual-consistency-and-the-pointer-item-con-075) |
 | CON-076 | Conditional writes, transactions, and a counter that cannot drift | [04, section 7](04-the-pipeline-and-the-ledger.md#7-conditional-writes-and-transactions-con-076) |
 | CON-077 | A budget reservation as one conditional update | [04, section 8](04-the-pipeline-and-the-ledger.md#8-the-call-budget-as-a-conditional-update-con-077) |
-| CON-078 | Deduplication by hazard and tier: new, resume, duplicate, superseded | [04, section 9](04-the-pipeline-and-the-ledger.md#9-is-this-event-news-con-078) |
+| CON-078 | Deduplication by hazard and tier (new, resume, widened, duplicate, superseded), and a widened circle matched again | [04, section 9](04-the-pipeline-and-the-ledger.md#9-is-this-event-news-con-078) |
 | CON-079 | Matching as a funnel, and old events that are stored but alert nobody | [04, section 10](04-the-pipeline-and-the-ledger.md#10-the-matcher-step-by-step-con-079) |
 | CON-080 | Idempotency and the delivery ledger: claim, send, record | [04, section 11](04-the-pipeline-and-the-ledger.md#11-idempotency-and-the-delivery-ledger-con-080) |
 | CON-081 | Stale claims, and the send with an unknown outcome | [04, section 12](04-the-pipeline-and-the-ledger.md#12-stale-claims-and-the-send-nobody-can-account-for-con-081) |

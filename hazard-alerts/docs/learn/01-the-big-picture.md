@@ -4,7 +4,7 @@ What you will learn:
 
 - What the system is for, who it serves, and what it deliberately is not
 - What each of the four public feeds contributes, and why a river-flood feed exists at all
-- What the four severity tiers are, and what "a higher tier alerts again" means
+- What the four severity tiers are, what "a higher tier alerts again" means, and why a revision inside one tier can still reach people who were not told
 - How one real earthquake travels through the code, file by file, to the exact text a subscriber would read
 - What the seven invariants promise, and which test holds each one
 - What the three gates are and where each stands today
@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: Nothing.
 
-Checked against commit `abb55c5` of the code repository. The state described is that of 2026-12-02: built and tested on one machine, not deployed.
+Checked against commit `4e9201b` of the code repository. The state described is that of 2026-12-02: built and tested on one machine, not deployed.
 
 ---
 
@@ -126,13 +126,15 @@ The honest limit is in the same decision. The 2022 flood, the one the plan names
 
 ### 4.1 The idea
 
-Every event carries one of four tiers: advisory, watch, warning, emergency. They are ordered. A subscriber is told about a given hazard at a given tier once. If the same hazard later reaches a higher tier, they are told again. If it is revised downwards, or reported again unchanged, they hear nothing.
+Every event carries one of four tiers: advisory, watch, warning, emergency. They are ordered. A subscriber is told about a given hazard at a given tier once, and never a second time. If the same hazard later reaches a higher tier, they are told again. If it is revised downwards, or reported again unchanged, they hear nothing.
 
 The reason is that disasters are reported before they are understood. An earthquake first published at magnitude 5.4 may be revised to 6.3 an hour later. Repeating every report would bury people in messages. Staying silent after the first would hide the one revision that matters.
 
+One more case follows from "once per person" rather than "once per hazard". A revision can stay in its tier and still make the affected area larger. An earthquake of magnitude 6.5 is a warning with a circle of 39.4 km; revised to 7.5 it is still a warning, but the circle is now 105.9 km. Everyone inside the first circle has been told about this warning and hears nothing more. Everyone between the two circles has never been told, and is told once. A revision inside the same tier is therefore silent for everyone already told, not silent for everyone.
+
 ### 4.2 Why it matters here
 
-This is INV-4 in the plan's words: the same hazard and tier "can never notify the same (subscriber_id) twice", and "a higher severity_tier on the same hazard_id MUST notify".
+This is INV-4 in the plan's words: the same hazard and tier "can never notify the same (subscriber_id) twice", and "a higher severity_tier on the same hazard_id MUST notify". The widened circle does not bend that rule: the people newly inside have not been notified for this hazard and tier at all.
 
 ### 4.3 How this project does it
 
@@ -159,7 +161,7 @@ What puts an event in a tier is a table of thresholds per hazard in `src/hazards
 | River flood, return period | 2 years | 5 years | none | 20 years |
 | GDACS level | Green (flood and cyclone only) | none | Orange | Red |
 
-A hazard has an identity that does not change when its tier does: the source and the source's own id, for example `usgs#us7000j2b9`. The system remembers each (hazard, tier) it has handled, and each (hazard, tier, subscriber) it has sent. A new report is checked against that memory. The four possible answers are named in `claim_event` in `src/hazards/common/dynamo.py`: `new` (first sight of this tier, go ahead), `resume` (seen, but the earlier attempt never finished), `duplicate` (already done, alert nobody; if the title or the figures changed inside the tier, a quake going from 5.6 to 5.9 say, the stored copy is updated so the public map shows the new figure) and `superseded` (a higher tier is already known, "a downgrade never alerts"). [Chapter 04](04-the-pipeline-and-the-ledger.md) explains the memory.
+A hazard has an identity that does not change when its tier does: the source and the source's own id, for example `usgs#us7000j2b9`. The system remembers each (hazard, tier) it has handled, and each (hazard, tier, subscriber) it has sent. A new report is checked against that memory. The five possible answers are named in `claim_event` in `src/hazards/common/dynamo.py`: `new` (first sight of this tier, go ahead), `resume` (seen, but the earlier attempt never finished), `widened` (this tier was already handled, but the revised circle "covers ground the first one did not (a larger radius, a moved centre)", so match again and let the record of what was sent skip everyone already told), `duplicate` (already done, alert nobody; if the title or the figures changed inside the tier, a quake going from 5.6 to 5.9 say, the stored copy is updated so the public map shows the new figure) and `superseded` (a higher tier is already known, "a downgrade never alerts"). The quake from 5.6 to 5.9 is a duplicate and not a widening because both magnitudes give the floor radius of 30 km; the circle has not grown. [Chapter 04](04-the-pipeline-and-the-ledger.md) explains the memory.
 
 A subscriber chooses the lowest tier they want from advisory, watch and warning. Emergency cannot be switched off.
 
@@ -168,6 +170,8 @@ A subscriber chooses the lowest tier they want from advisory, watch and warning.
 ### 4.4 What goes wrong without it
 
 `tests/invariants/test_dedupe.py`, function `test_t_dedupe_2_magnitude_revised_upwards_alerts_again`, plays the whole story: a magnitude 5.4 (advisory) alerts once; revised to 6.3 (watch) it alerts again; the same 6.3 polled again, and later reports of 5.4 and 4.6, alert nobody; a revision to 6.6 (warning) alerts a third time. Without tiers in the identity, one of two things breaks: either the 6.3 is "the same event" and is dropped, or every poll is "a new event" and the subscriber gets a message every ten minutes.
+
+Until commit `4e9201b` a revision inside the same tier never matched again, so the people between a 39.4 km circle and a 105.9 km circle were never told about a warning that covered them (BUG-019 in [chapter 08](08-bugs-and-known-gaps.md)). `test_a_revision_that_widens_the_circle_alerts_the_people_newly_inside` in the same file pins the fix with three subscribers, 20, 70 and 150 km east of the epicentre: at 6.5 only the first is told; at 7.5 the second is told once; polled again, nobody; revised back to 6.8, still a warning with a smaller circle, nobody. [Chapter 04](04-the-pipeline-and-the-ledger.md) shows how the event is put back into matching.
 
 ## 5. One shape for every hazard (CON-005)
 
@@ -239,7 +243,7 @@ The radius is the plan's formula, `max(30, 10^(0.43 M - 1.2))` km, with a ceilin
 
 **Step 4. The matcher decides.** `src/hazards/handlers/match_and_dedupe.py`, function `process_event`, in order:
 
-1. Has this hazard at this tier been handled before? `claim_event` answers `new`.
+1. Has this hazard at this tier been handled before? `claim_event` answers `new`. (A later revision at the same tier answers `duplicate`, or `widened` if its circle reaches further, in which case the steps below run again and only the people newly inside are sent anything.)
 2. Is it old news? An earthquake alerts only within 6 hours of happening (`ALERT_MAX_AGE_HOURS` in `config.py`). That holds for revisions too: a magnitude raised into a higher tier more than six hours after the quake is stored and shown on the map, and alerts nobody (D-15).
 3. Which map cells does the circle touch? Thirteen, around the epicentre's own cell `tw6r` ([chapter 02](02-geohash-and-distance.md), section 6).
 4. Which of those cells have subscribers? Only those are read from the database.
@@ -251,13 +255,16 @@ The radius is the plan's formula, `max(30, 10^(0.43 M - 1.2))` km, with a ceilin
 ```python
 1. **Claim** the (hazard, tier, subscriber) in the delivery ledger with a
    conditional write. Only one run can win a claim.
-2. **Send.**
-3. **Record** the outcome on the claim.
+2. **Check** that the job is still worth sending: not older than its
+   deadline, and the chat still subscribed. If not, the outcome is recorded
+   (`expired`, `unsubscribed`) and nothing is sent.
+3. **Send.**
+4. **Record** the outcome on the claim.
 ```
 
 Claiming before sending is what stops a retried job from sending twice.
 
-Between the claim and the send, `process_job` makes two more checks that the docstring does not list. A job carries a deadline, three hours after the matcher queued it (`JOB_MAX_QUEUE_HOURS` in `match_and_dedupe.py`); a job past it is recorded as `expired` and not sent, because an alert hours late is worse than none. Then, just before every send, the notifier asks whether the subscriber is still subscribed:
+Step 2 holds two checks. A job carries a deadline, three hours after the matcher queued it (`JOB_MAX_QUEUE_HOURS` in `match_and_dedupe.py`); a job past it is recorded as `expired` and not sent, because an alert hours late is worse than none. Then, just before every send, the notifier asks whether the subscriber is still subscribed:
 
 ```python
     if not deps.repo.is_subscribed(job.chat_id):
@@ -314,12 +321,12 @@ The seven are the system's design in miniature: two about cost, one about the fr
 | INV-1 | Nothing that runs, and bills, all the time: no VPC, NAT gateway, EC2, RDS, load balancer, Kinesis | T-COST-1 | `tests/invariants/test_cost.py`, `test_t_cost_1_no_always_on_compute_or_networking`: reads the generated infrastructure template and fails on any forbidden resource type, or any type not on an allow-list |
 | INV-2 | Inside the permanent free allowances | T-COST-2 | same file, `test_t_cost_2_everything_inside_the_permanent_free_tier`: database capacity, function memory, log retention, budgets, alarms |
 | INV-3 | Open-Meteo is asked per cell, at most 8,000 weighted calls a day | T-POLL-1 | `tests/invariants/test_poll_batching.py`, `test_one_city_costs_one_weather_and_one_flood_request`: 1,000 subscribers in one cell cost the same one request as 1 subscriber; `test_circuit_breaker_refuses_before_sending` covers the cap |
-| INV-4 | One alert per hazard and tier per person; a higher tier alerts again | T-DEDUPE-1, T-DEDUPE-2 | `tests/invariants/test_dedupe.py`, `test_t_dedupe_1_same_event_polled_again_and_again` and `test_t_dedupe_2_magnitude_revised_upwards_alerts_again` |
+| INV-4 | One alert per hazard and tier per person; a higher tier alerts again | T-DEDUPE-1, T-DEDUPE-2 | `tests/invariants/test_dedupe.py`, `test_t_dedupe_1_same_event_polled_again_and_again` and `test_t_dedupe_2_magnitude_revised_upwards_alerts_again`; since `4e9201b` also `test_a_revision_that_widens_the_circle_alerts_the_people_newly_inside` (a widened circle reaches the people newly inside, once) |
 | INV-5 | One bad message or blocked chat costs only itself | T-DLQ-1 | `tests/invariants/test_dlq.py`, `test_t_dlq_1_one_poisoned_message_lands_in_the_dlq_nine_siblings_succeed`: ten messages, one malformed; nine are processed and the bad one is set aside |
 | INV-6 | Alerts come from fixed templates; no language model writes them | T-FMT-1 | `tests/invariants/test_format.py`, `test_t_fmt_1_every_figure_matches_the_event`: every figure of the event is in the text, and every number in the text is accounted for by the event |
 | INV-7 | Places rounded to about 1 km; `/stop` deletes at once | T-PRIV-1, T-UNSUB-1 | `tests/invariants/test_privacy.py`, `test_t_priv_1_only_rounded_coordinates_are_ever_stored`, `test_t_unsub_1_stop_deletes_the_record_immediately`, and `test_t_unsub_1_an_alert_already_queued_is_not_sent_after_stop`: two subscribers have a job waiting, one sends `/stop`, and only the other is sent the alert |
 
-All nine named tests are green at this commit, among 185 tests in all (`docs/PROGRESS.md`). They are run by `make check`, which is the only gate: there is no CI server, by the plan's own rule.
+All nine named tests are green at this commit, among 187 tests in all (`docs/PROGRESS.md`). They are run by `make check`, which is the only gate: there is no CI server, by the plan's own rule.
 
 Three of the promises have a stated edge:
 
@@ -414,7 +421,7 @@ You own this system. What you can rely on today, and what you cannot yet, differ
 
 | | State |
 |---|---|
-| Written and tested locally | The four feed adapters, the matcher, the notifier, the bot, the web page, the infrastructure definition, 185 tests, the operator commands |
+| Written and tested locally | The four feed adapters, the matcher, the notifier, the bot, the web page, the infrastructure definition, 187 tests, the operator commands |
 | Generated and audited, not deployed | The infrastructure template (Gate A) |
 | Replayed on saved real data | Two floods, one earthquake, one heatwave (Gate B) |
 | Never run | Anything on AWS. Any message to Telegram. The 7-day burn-in. A real bill |
@@ -432,9 +439,9 @@ Four decisions need your answer before a public launch (`docs/DECISIONS.md`):
 
 `docs/DECISIONS.md` has twenty-one entries in all. The other seventeen (D-01 to D-09, D-13 to D-19 and D-21) are choices made on your behalf that you can approve or reverse. None is approved yet. The newest, D-21, says exactly what `/stop` deletes at once and what only expires (section 1).
 
-`docs/PROGRESS.md` also lists seventeen known gaps, GAP-01 to GAP-17, retold in [chapter 08](08-bugs-and-known-gaps.md). The last three are worth knowing from the start. GAP-15: the daily budget of 8,000 Open-Meteo calls has a ceiling nobody chose; each river cell costs 56 calls a day and each other cell 48, so the budget starts refusing the day's last polls at about 140 cells. GAP-16: when Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, three such rounds put jobs that were never tried into the dead-letter queue, and a redrive helps only within the three hours a job stays valid. GAP-17: the matcher reads subscribers with eventual consistency, so someone who subscribed a moment before an event is matched can miss that one event; this is accepted.
+`docs/PROGRESS.md` also lists eighteen known gaps, GAP-01 to GAP-18, retold in [chapter 08](08-bugs-and-known-gaps.md). Three of them are worth knowing from the start. GAP-15: the daily budget of 8,000 Open-Meteo calls has a ceiling nobody chose; each river cell costs 56 calls a day and each other cell 48, so the budget starts refusing the day's last polls at about 140 cells. GAP-16: when Telegram rate-limits, DynamoDB throttles a claim, or the notifier runs out of time, three such rounds put jobs that were never tried into the dead-letter queue, and a redrive helps only within the three hours a job stays valid. GAP-17: the matcher reads subscribers with eventual consistency, so someone who subscribed a moment before an event is matched can miss that one event; this is accepted. The newest, GAP-18, concerns areas drawn as polygons, which no feed sends yet ([chapter 02](02-geohash-and-distance.md), section 6).
 
-The code was built in eight commits: `eb8fe0f`, `8b6122c`, `62a99ec`, `9632248`, `5a4bb11`, `1f9b81d`, `047aa1a` and `abb55c5`. The last two fix what writing this folder and a second read of the code found.
+The code was built in nine commits: `eb8fe0f`, `8b6122c`, `62a99ec`, `9632248`, `5a4bb11`, `1f9b81d`, `047aa1a`, `abb55c5` and `4e9201b`. The last three fix what writing this folder and two further reads of the code found; `4e9201b` is the one that lets a widened circle reach the people newly inside it (section 4).
 
 ### 10.4 What goes wrong without it
 
@@ -510,13 +517,13 @@ The split between `feeds/`, `handlers/` and `common/` is what lets one part be t
 4. The notifier records a claim in the database before it sends, not after. What would go wrong the other way round?
 5. Gate A has "passed locally". What exactly has been shown, and what has not?
 6. Someone says the system is free because AWS gave the account credits. Why is that not what "$0.00 a month" means here?
-7. All 185 tests pass. Name two things about the system that this does not establish.
+7. All 187 tests pass. Name two things about the system that this does not establish.
 
 <details>
 <summary>Answers</summary>
 
 1. The river-flood feed (Open-Meteo's GloFAS flow forecast). A river can be filled by rain far upstream days earlier, and a forecast for Sukkur's own sky carries no information about that (CON-003, the docstring of `src/hazards/feeds/open_meteo_flood.py`).
-2. Two. 5.4 is an advisory and alerts. 5.3 is the same tier, so it is a duplicate and silent, though the stored copy and the map now show 5.3. 5.6 reaches the watch tier, which is higher, so it alerts again (CON-004, `QUAKE_TIERS` in `src/hazards/common/config.py` and `claim_event` in `src/hazards/common/dynamo.py`).
+2. Two. 5.4 is an advisory and alerts. 5.3 is the same tier, and its circle is the same 30 km floor, so it is a duplicate and silent, though the stored copy and the map now show 5.3. (Had a same-tier revision made the circle larger, a subscriber already inside would still hear nothing; only someone newly inside would be told.) 5.6 reaches the watch tier, which is higher, so it alerts again (CON-004, `QUAKE_TIERS` in `src/hazards/common/config.py` and `claim_event` in `src/hazards/common/dynamo.py`).
 3. Testing every subscriber against every event means reading the whole subscriber list each time. The cells let the matcher read only the subscribers filed under the few cells the event touches. The precise test is still needed, because a cell is a rectangle and the area is a circle (CON-006, `process_event` in `src/hazards/handlers/match_and_dedupe.py`; chapter 02 has the detail).
 4. If the job were retried or picked up by a second run after the message went out but before the record was written, the second run would find no record and send again. Claiming first means only one run can win, so a retry finds the claim taken (CON-006, the docstring of `src/hazards/handlers/send_telegram.py`; the one undecidable case is D-09).
 5. That the template generated from `infra/` contains no forbidden resource type and stays within the audited quantities (62 resources, 16 and 16 capacity units, 7-day logs). Not that AWS accepts it, that the permissions are right, or what it costs: nothing has been deployed (CON-008, `docs/PROGRESS.md`).

@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md), [chapter 02](02-geohash-and-distance.md) (cells) and [chapter 04](04-the-pipeline-and-the-ledger.md) (the subscriber records and the delivery ledger).
 
-Checked against commit `abb55c5` of the code repository. Nothing in this chapter has run against Telegram or AWS: no message has been sent to Telegram and nothing is deployed. Every behaviour described here is the behaviour of the code under its tests, against a fake Telegram and a mock of AWS.
+Checked against commit `4e9201b` of the code repository. Nothing in this chapter has run against Telegram or AWS: no message has been sent to Telegram and nothing is deployed. Every behaviour described here is the behaviour of the code under its tests, against a fake Telegram and a mock of AWS.
 
 ---
 

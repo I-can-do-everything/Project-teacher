@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the pipeline and the invariants INV-1 to INV-7) and [chapter 02](02-geohash-and-distance.md) (precision-4 cells, covering a circle with cells, distance).
 
-Checked against commit `abb55c5` of the code repository. Every number about a feed comes from the saved responses in `tests/fixtures/`, from `docs/API_NOTES.md` (dated 2026-12-02) or from running the code on those fixtures at that commit. Nothing has been deployed, so no feed has yet been polled from AWS.
+Checked against commit `4e9201b` of the code repository. Every number about a feed comes from the saved responses in `tests/fixtures/`, from `docs/API_NOTES.md` (dated 2026-12-02) or from running the code on those fixtures at that commit. Nothing has been deployed, so no feed has yet been polled from AWS.
 
 ---
 
@@ -143,7 +143,7 @@ With the values in `src/hazards/common/config.py` (a lookback of `7 * 24` hours,
 
 The feed is polled every 10 minutes (`POLL_SCHEDULES` in `infra/stack.py`) and the window is 30. The comment in `config.py` gives the reason: "It is three poll periods long, so two missed polls in a row lose nothing." The price is that every change is seen about three times. That is harmless, because deciding whether an event is news is not the adapter's job; chapter 04 shows how repeats are dropped.
 
-`normalize_feature` returns `None` unless `type` is `earthquake` (the same service publishes quarry blasts and explosions), the status is not `deleted`, and there is a magnitude. `mag` can be null. So can `alert`, the PAGER colour: it is null for 49 of the 59 events in the fixture, which is why severity is derived from magnitude. `issued_at` is the time of the earthquake itself, not of the last update. That choice later lets the matcher say "this quake is a week old; store it, but alert nobody". D-15 spells out what follows from it: a magnitude raised into a higher tier more than six hours after the quake alerts nobody either. The revised figure is stored and shown on the map, but no message goes out ([chapter 04](04-the-pipeline-and-the-ledger.md), the matcher's age check).
+`normalize_feature` returns `None` unless `type` is `earthquake` (the same service publishes quarry blasts and explosions), the status is not `deleted`, and there is a magnitude. `mag` can be null. So can `alert`, the PAGER colour: it is null for 49 of the 59 events in the fixture, which is why severity is derived from magnitude. `issued_at` is the time of the earthquake itself, not of the last update. That choice later lets the matcher say "this quake is a week old; store it, but alert nobody". D-15 spells out what follows from it: a magnitude raised into a higher tier more than six hours after the quake alerts nobody either. The revised figure is stored and shown on the map, but no message goes out ([chapter 04](04-the-pipeline-and-the-ledger.md), the matcher's age check). Within the six hours, D-15 now has one more case, under the heading "A revision that widens the circle": a revision that stays in its tier but makes the circle larger, or moves it, is matched again, and only the people newly inside are told. Section 4 works the numbers. The six-hour rule applies to it too: a widening more than six hours after the quake alerts nobody.
 
 Now the names. In the fixture, the M 7.4 near Attu Station, Alaska has `id` `us6000uee5` and `properties.ids` `,attpaoox,us6000uee5,aka2026xrhoeg,`: three names for one earthquake. 36 of the 59 events had more than one. The adapter's part is to carry them along:
 
@@ -168,7 +168,7 @@ A magnitude is one number. An alert needs two decisions from it: how serious is 
 
 ### 4.2 Why it matters here
 
-The tier decides whether a revision counts as an upgrade. The radius decides who is alerted at all. Both come straight from the build plan, and the second produced a finding the owner has to decide on (D-11, GAP-05).
+The tier decides whether a revision counts as an upgrade. The radius decides who is alerted at all, and, since commit `4e9201b`, whether a revision that keeps its tier reaches anyone new. Both come straight from the build plan, and the second produced a finding the owner has to decide on (D-11, GAP-05).
 
 ### 4.3 How this project does it
 
@@ -207,6 +207,17 @@ The tiers are read top down by `tier_for`: the first threshold the value reaches
 
 The formula only rises above the floor at magnitude 6.23, so every earthquake from 4.5 to 6.2 has the same 30 km circle.
 
+**A revision inside one tier can widen the circle.** The warning tier runs from 6.5 upwards with no ceiling, and across it the radius grows fast. `quake_radius_km(6.5)` is 39.4 km and `quake_radius_km(7.5)` is 105.9 km, and both magnitudes are a warning. So when USGS revises a 6.5 to a 7.5, the tier, which is what the memory of chapter 01 is keyed on, does not change, but the area does: everyone between 39.4 and 105.9 km from the epicentre is now inside a warning they have not been told about. Until commit `4e9201b` that revision came back as a duplicate and nobody new was alerted (BUG-019 in [chapter 08](08-bugs-and-known-gaps.md)). Now `claim_event` in `src/hazards/common/dynamo.py` answers `widened` when the revised circle reaches any point the stored one did not, and the matcher treats it as it treats an unfinished event: everyone inside the new circle is matched, and the delivery ledger skips those already told for this tier. The people in the ring get one warning, at the new figure; the people inside 39.4 km get nothing more. A revision back down, to 6.8 say, is still a warning with a smaller circle (53.0 km) and alerts nobody. D-15 in `docs/DECISIONS.md` states the rule under "A revision that widens the circle", and `test_a_revision_that_widens_the_circle_alerts_the_people_newly_inside` in `tests/invariants/test_dedupe.py` asserts both figures before it plays the revisions:
+
+```python
+    assert round(config.quake_radius_km(6.5), 1) == 39.4
+    assert round(config.quake_radius_km(7.5), 1) == 105.9
+```
+
+[Chapter 04](04-the-pipeline-and-the-ledger.md) shows the mechanism: how "reaches any point the stored one did not" is decided, and why the wider circle is stored in the same write that puts the event back into matching, so that a crash half way through is resumed and not forgotten.
+
+Below the warning tier this rarely matters for the radius: a watch runs from 5.5 to 6.5, and its circle stays at 30 km up to 6.23 and grows to a little under 39.4 km by the top of the tier. A revision that moves the epicentre without changing the magnitude also counts as a widening, because the moved circle covers some ground the old one did not.
+
 At the other end there is a cap, `QUAKE_MAX_RADIUS_KM = 1000.0`. The event model refuses a radius above 1,000 km (section 1), and the formula passes that at about magnitude 9.8. The comment in `config.py` gives the reason for the cap: without it "a wrong magnitude in the feed, or the largest quake in history, would be rejected as malformed instead of alerting." The `min(magnitude, 12.0)` inside the power keeps an absurd magnitude from overflowing the calculation. `test_the_quake_radius_never_exceeds_what_an_event_may_carry` in `tests/unit/test_geo.py` pins 767.36 km for magnitude 9.5 and exactly 1,000 km for 9.9 and for 50. The first version of the function had no cap; that is BUG-014 in [chapter 08](08-bugs-and-known-gaps.md).
 
 Take the Gate B earthquake: `us7000j2b9`, "M 6.0 - 44 km S of Jurm, Afghanistan", 5 January 2023, 203 km deep. The formula gives 24 km, so the radius is the floor, and the title itself says the nearest town is 44 km away. `test_usgs_hindu_kush_m6_is_a_watch_with_the_minimum_radius` asserts `quake.radius_km == 30.0`, and the drill in `tests/integration/test_gate_b_drill.py` places test subscribers in Jurm, Chitral and Peshawar and asserts that none receives anything. D-11 puts those towns at 44, 116 and 282 km and notes that such quakes are felt in Chitral and Peshawar. The formula also ignores depth, although depth is in the data and is shown in the alert.
@@ -215,7 +226,7 @@ This is not a bug in the code. The code implements the plan's formula in one fun
 
 ### 4.4 What goes wrong without it
 
-Without tiers, a revision from 5.4 to 6.3 has no way to count as "worse". Without the floor, a magnitude 4.5 would alert a circle of 5.4 km, smaller than one precision-4 cell. Without the cap, a magnitude typed wrongly at the source as 9.9 would raise a validation error and be thrown away as a malformed item, which is the wrong reaction to what looks like the largest earthquake ever recorded. With the formula as it stands, the failure is the opposite one and it is real: a deep magnitude 6.0 felt across two countries alerts nobody, because nobody lives within 30 km of a point 203 km below the Hindu Kush.
+Without tiers, a revision from 5.4 to 6.3 has no way to count as "worse". With tiers alone, and no look at the circle, a revision from 6.5 to 7.5 counts as nothing new, and a subscriber 70 km from the epicentre of what is now a magnitude 7.5 is never told, which is exactly what the test above shows happened before `4e9201b`. Without the floor, a magnitude 4.5 would alert a circle of 5.4 km, smaller than one precision-4 cell. Without the cap, a magnitude typed wrongly at the source as 9.9 would raise a validation error and be thrown away as a malformed item, which is the wrong reaction to what looks like the largest earthquake ever recorded. With the formula as it stands, the failure is the opposite one and it is real: a deep magnitude 6.0 felt across two countries alerts nobody, because nobody lives within 30 km of a point 203 km below the Hindu Kush.
 
 ## 5. GDACS: a file, a conditional request and a circle (CON-044)
 
@@ -281,7 +292,7 @@ Each `<item>` is one event. `normalize_item` keeps it only if the type is `EQ`, 
 
 **The circle.** The feed has a `gdacs:bbox` field that looks like a footprint. For flood `FL1104310` the point is latitude -4.5702304, longitude 103.9249537, and the box is `99.9249537 107.9249537 -8.5702304 -0.5702304`: the longitude minus and plus 4, then the latitude minus and plus 4. `docs/API_NOTES.md` records that this is always so. A box eight degrees on a side describes where GDACS centres its map, not where the water is, so the adapter ignores it. A GDACS earthquake uses the same radius formula as a USGS one; otherwise `GDACS_RADIUS_KM` gives a cyclone 300 km and a flood or volcano 100 km.
 
-The honest limits (D-07): a cyclone's circle is around its last reported position, not along its forecast track, and a large flood is wider than 100 km (GAP-09). No volcano item was in the feed on the day, so `VO` has never met a real item (GAP-10). A severe earthquake can reach a subscriber twice, once from USGS and once from GDACS, because nothing matches the two sources by time and place (GAP-08). And GDACS revises levels in both directions: earthquake `EQ1573141` was Red on 2026-10-22 and Orange after 2026-11-04, under the same id. An upgrade alerts; a downgrade is silent (chapter 04).
+The honest limits (D-07): a cyclone's circle is around its last reported position, not along its forecast track, and a large flood is wider than 100 km (GAP-09). Since `4e9201b` a moved position matters: if GDACS reports the same event at the same level from a new point, the rule of section 4 applies, `claim_event` answers `widened`, and the people newly inside the 300 km circle are alerted once. No test plays this for a GDACS event; the tests of the rule use earthquakes. No volcano item was in the feed on the day, so `VO` has never met a real item (GAP-10). A severe earthquake can reach a subscriber twice, once from USGS and once from GDACS, because nothing matches the two sources by time and place (GAP-08). And GDACS revises levels in both directions: earthquake `EQ1573141` was Red on 2026-10-22 and Orange after 2026-11-04, under the same id. An upgrade alerts; a downgrade is silent (chapter 04).
 
 ### 5.4 What goes wrong without it
 

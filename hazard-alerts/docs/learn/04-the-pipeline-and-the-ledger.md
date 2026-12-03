@@ -6,13 +6,13 @@ What you will learn:
 - Why one of the two queues has no Lambda trigger and is emptied on a wake-up call, with the arithmetic behind that choice
 - How DynamoDB is used here: partition and sort keys, the item layouts of the three tables, Query against Scan, and strong against eventual consistency
 - What a conditional write is ("check and write in one step"), and how it makes a counter that cannot drift and a budget that cannot be overshot
-- How the matcher decides whether an event is news: new, resume, duplicate or superseded
+- How the matcher decides whether an event is news (new, resume, widened, duplicate or superseded), and why a revision that widens the circle is matched again
 - How the delivery ledger makes sending idempotent (claim, send, record), what is checked between the claim and the send, and the one case no ledger can decide
 - What Telegram can answer and what the notifier does with each answer, and how failed messages are recovered
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the pipeline in one picture, INV-4 and INV-5), [chapter 02](02-geohash-and-distance.md) (cells and covers) and [chapter 03](03-the-feeds.md) (`NormalizedHazardEvent`, severity tiers, aliases, the call budget).
 
-Checked against commit `abb55c5` of the code repository. Everything here was proved against moto, a library that imitates AWS inside the test process. **Nothing has been deployed and no message has been sent to Telegram.** What SQS, Lambda, DynamoDB and Telegram really do under load is unproven until Gate C. The statements about how AWS bills and polls queues come from `docs/COST_PROOF.md`, which says they were not read first-hand.
+Checked against commit `4e9201b` of the code repository. Everything here was proved against moto, a library that imitates AWS inside the test process. **Nothing has been deployed and no message has been sent to Telegram.** What SQS, Lambda, DynamoDB and Telegram really do under load is unproven until Gate C. The statements about how AWS bills and polls queues come from `docs/COST_PROOF.md`, which says they were not read first-hand.
 
 ---
 
@@ -367,18 +367,24 @@ Exactly 53 are granted and the counter stops at 7,950. The test's name and docst
 
 The feeds repeat themselves. USGS returns every changed earthquake for half an hour, the weather feed describes the same heatwave 48 times a day, and the queue may deliver any of it twice. So before anything else the matcher has to ask of each event: is this news? "Have I seen this event?" is not enough, because events get worse. The plan's rule (INV-4) is about a pair: the same `(hazard_id, severity_tier)` must never notify the same subscriber twice, and "a *higher* `severity_tier` on the same `hazard_id` MUST notify". So the question becomes: have I seen this hazard at this tier, or at a higher one?
 
+One more question hides inside the first. The rule counts per subscriber: what must not happen twice is one hazard, at one tier, reaching one person. "Have I seen this tier?" answers for the people who were inside the event's area when the tier was first seen. If a revision keeps the tier but makes the area larger, people who were outside it are now inside, and nobody has told them anything. For them the tier is news. So the full question is: have I seen this hazard at this tier or a higher one, and does this version reach anyone the stored one did not?
+
 ### 9.2 Why it matters here
 
-The answer decides whether anyone's phone buzzes. Too strict, and a revision from M 5.4 to M 6.3 is swallowed as a repeat. Too loose, and every poll is an alert.
+The answer decides whether anyone's phone buzzes. Too strict, and a revision from M 5.4 to M 6.3 is swallowed as a repeat. Too loose, and every poll is an alert. And with the second question missing, a quake revised from M 6.5 to M 7.5, a warning both times, keeps its first circle of 39.4 km while the revised one is 105.9 km, and everyone between the two is left out. Until commit `4e9201b` that is what happened (BUG-019 in [chapter 08](08-bugs-and-known-gaps.md)).
 
 ### 9.3 How this project does it
 
-The memory is the events table: one item per hazard per tier seen, `EVENT#<source>#<id> / VER#<tier>`. `claim_event` in `src/hazards/common/dynamo.py` reads all tiers of the hazard with one strongly consistent Query and gives one of four answers, listed in its docstring:
+The memory is the events table: one item per hazard per tier seen, `EVENT#<source>#<id> / VER#<tier>`. `claim_event` in `src/hazards/common/dynamo.py` reads all tiers of the hazard with one strongly consistent Query and gives one of five answers, listed in its docstring:
 
 ```python
         ``new``         first sight of this tier: fan out
         ``resume``      seen, but the earlier fan-out never finished: fan out
                         again (the delivery ledger stops repeats)
+        ``widened``     this tier was fanned out, but the revision covers
+                        ground the first one did not (a larger radius, a
+                        moved centre): fan out again, so the people newly
+                        inside are alerted; the ledger skips everyone else
         ``duplicate``   this tier was already fanned out: drop silently
         ``superseded``  a higher tier of the same hazard is already known:
                         a downgrade never alerts
@@ -395,9 +401,12 @@ The memory is the events table: one item per hazard per tier seen, `EVENT#<sourc
             current = versions[tier]
             if current.get("status") != "fanned_out":
                 return "resume"
+            if self._refresh_event(pk, tier, current, event, now, ttl):
+                return "widened"
+            return "duplicate"
 ```
 
-If the tier is known and its status is `fanned_out`, the answer is `duplicate`, after `_refresh_event` has brought the stored copy up to date (below). If the tier is not known, the item is written with status `matching` and the condition `attribute_not_exists(PK)`, the conditional write of section 7. Success is `new`. A failed condition means another run wrote it a moment ago, and the answer is `resume`.
+If the tier is known and its status is `fanned_out`, `_refresh_event` brings the stored copy up to date (below) and reports whether the revision reaches ground the stored copy did not. If it does, the answer is `widened`; otherwise it is `duplicate`. If the tier is not known, the item is written with status `matching` and the condition `attribute_not_exists(PK)`, the conditional write of section 7. Success is `new`. A failed condition means another run wrote it a moment ago, and the answer is `resume`.
 
 Follow the plan's example through this, as `test_t_dedupe_2_magnitude_revised_upwards_alerts_again` does. Magnitude 5.4 is an advisory (tier 1), 6.3 a watch (tier 2), 6.6 a warning (tier 3):
 
@@ -410,34 +419,126 @@ Follow the plan's example through this, as `test_t_dedupe_2_magnitude_revised_up
 | M 4.6, a downgrade | 1, 2 | `superseded` | 2 |
 | M 6.6 | 1, 2 | `new`, writes `VER#3` | 3 |
 
-Three alerts for three real changes, and silence for everything else.
+Three alerts for three real changes, and silence for everything else. (Every quake in this test has the same epicentre, and no revision in it makes the circle of a known tier larger, so the answer `widened` does not appear. It is explained below.)
 
-**A duplicate is silent, not ignored.** A revision inside one tier, such as 5.6 to 5.9 (both a watch), alerts nobody. But the public map reads the stored item, and it should show 5.9, not the figure first seen. So before answering `duplicate`, `claim_event` calls `_refresh_event`, whose docstring begins "Keep a known event's stored copy current without alerting anyone". The heart of it:
+**Why two statuses.** The item is written as `matching` before the fan-out and changed to `fanned_out` after it (`mark_fanned_out`). If the matcher dies in between, the event is on record but nobody was told. The next delivery of the same message finds `matching` and answers `resume`, so the fan-out is done again. If some jobs had already gone out, the ledger of section 11 stops them from being sent twice. ADR-0002: "a matcher that died half-way is repeated, not skipped."
+
+**A known tier is refreshed.** A revision inside one tier, such as 5.6 to 5.9 (both a watch), alerts nobody who was already told. But the public map reads the stored item, and it should show 5.9, not the figure first seen, and the circle of the revision, not the first one. So before it answers, `claim_event` calls `_refresh_event`. Its docstring:
+
+```python
+        """Keep a known event's stored copy current. Returns True if the
+        revision's area reaches beyond what was stored, so that the caller
+        matches again.
+
+        Three things can need a write. A revision inside the same tier (a
+        quake going from 6.5 to 7.5 is still a warning) must show on the
+        public map, figures and circle both. If that revision widens the area
+        (at 6.5 the radius is 39 km, at 7.5 it is 106 km), the people between
+        the two circles have never been told, and must be. And a long-running
+        event (a flood that stays in the feed for two months) must not expire
+        and then look new, so its expiry is pushed out when it gets close.
+        Most re-polls need none of this and write nothing.
+        """
+```
+
+The heart of it:
 
 ```python
         metrics_json = json.dumps(event.metrics, sort_keys=True)
         if current.get("title") != event.title or current.get("metrics_json") != metrics_json:
             sets += ["title = :title", "metrics_json = :metrics", "place = :place"]
             values |= {":title": event.title, ":metrics": metrics_json, ":place": event.place}
+        widened = _area_widened(current, event)
+        if widened or _area_moved(current, event):
+            sets += ["lat = :lat", "lon = :lon", "radius_km = :radius"]
+            values |= {":lat": event.lat, ":lon": event.lon, ":radius": event.radius_km}
+        if widened:
+            # Back to "matching" in the same write, so that a matcher which
+            # dies before it has queued every new job is repeated ("resume")
+            # instead of finding the wider circle stored and stopping.
+            sets.append("#status = :matching")
+            names["#status"] = "status"
+            values[":matching"] = "matching"
         if int(current.get("ttl", 0)) - int(now.timestamp()) < 7 * 86400:
             sets.append("#ttl = :ttl")
             names["#ttl"] = "ttl"
             values[":ttl"] = ttl
         if not sets:
-            return
+            return False
 ```
 
-Two things can need a write. If the title or the figures differ from what is stored, the title, the figures and the place are replaced; these are among the attributes the `RecentEvents` index carries (section 5), so the change reaches the map. And an event item expires after 30 days, while a flood can stay in a feed longer and would then look new; so when the item has less than seven days left, its expiry is pushed out again. When neither applies, `sets` is empty and nothing is written. The docstring expects that of "most re-polls": USGS, for example, returns each changed quake for half an hour (chapter 03), and the second and third sight of the same record change nothing. Both changes go in one `update_item`. The position and the radius are not refreshed: they stay as first stored.
+Read it as a list of parts of one update, each added only when needed:
 
-`test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent` sends M 5.6 and then M 5.9. The message counts stay at one each, and the item the map reads has the title "M 5.9 - test earthquake" and a magnitude of 5.9 in its figures. The test then sends M 5.9 once more and checks that the table's item count has not changed. To be exact about that last check: it shows that no item was added, which an update to an existing item would not do either, so "a re-poll with nothing new writes nothing" rests on the `if not sets: return` above, not on the test.
+1. **The figures.** If the title or the figures differ from what is stored, the title, the figures and the place are replaced.
+2. **The area.** If the centre or the radius differs from what is stored (`_area_moved`, which allows a difference of 0.000001 so that floating-point noise does not count as a change), the latitude, longitude and radius are replaced. This happens whether the new circle is larger or smaller. These attributes, like the figures, are among those the `RecentEvents` index carries (section 5), so the map draws the revised circle.
+3. **The status.** If the new circle reaches beyond the stored one (`_area_widened`, below), the status goes back to `matching`.
+4. **The expiry.** An event item expires after 30 days, while a flood can stay in a feed longer and would then look new; so when the item has less than seven days left, its expiry is pushed out again.
 
-**Why two statuses.** The item is written as `matching` before the fan-out and changed to `fanned_out` after it (`mark_fanned_out`). If the matcher dies in between, the event is on record but nobody was told. The next delivery of the same message finds `matching` and answers `resume`, so the fan-out is done again. If some jobs had already gone out, the ledger of section 11 stops them from being sent twice. ADR-0002: "a matcher that died half-way is repeated, not skipped."
+All the parts go in one `update_item`, and the function returns `widened`. When no part applies, `sets` is empty, nothing is written and the answer is `False`. The docstring expects that of "most re-polls": USGS, for example, returns each changed quake for half an hour (chapter 03), and the second and third sight of the same record change nothing.
+
+`test_t_dedupe_2_a_revision_inside_the_same_tier_is_silent` sends M 5.6 and then M 5.9. Both have the formula's smallest radius, 30 km, at the same epicentre, so the area is unchanged. The message counts stay at one each, and the item the map reads has the title "M 5.9 - test earthquake" and a magnitude of 5.9 in its figures. The test then checks that a re-poll with nothing new writes nothing, and it counts the writes themselves: it replaces the repository's `update_item` with a wrapper that records each call, asks `claim_event` about M 5.9 once more, expects `duplicate`, and asserts that the list of writes is empty. Its comment says why it was changed: "an update leaves the table's item count as it was, so the count cannot show one." An earlier version compared the table's item count before and after, which an update to an existing item never changes, so that check could not fail.
+
+**When the circle grows.** Take the quake of `_refresh_event`'s docstring. M 6.5 is a warning (`QUAKE_TIERS` in `src/hazards/common/config.py` starts the warning tier at 6.5), and `quake_radius_km` gives it a circle of 39.4 km. USGS revises it to M 7.5: still a warning, but the circle is now 105.9 km. Before commit `4e9201b` the refresh stored the new figures, left the circle as it was, and answered `duplicate`. Everyone between 39.4 and 105.9 km from the epicentre, inside a warning they had never heard of, was told nothing. That is BUG-019 in [chapter 08](08-bugs-and-known-gaps.md), found by reproducing this refresh.
+
+The test of whether a circle reaches new ground is `_area_widened` in `src/hazards/common/dynamo.py`:
+
+```python
+def _area_widened(current: dict[str, Any], event: NormalizedHazardEvent) -> bool:
+    """Does the revised circle reach any point the stored circle did not?
+
+    For two circles on the sphere, the new one lies inside the old one when
+    the distance between the centres plus the new radius is at most the old
+    radius. Anything else may expose someone new. Events defined by cells
+    or polygons keep their area for a given id, so they never widen here.
+    """
+    if event.cells is not None or event.polygon is not None:
+        return False
+    old_radius = float(current.get("radius_km", 0.0))
+    shift = haversine_km(
+        float(current.get("lat", event.lat)),
+        float(current.get("lon", event.lon)),
+        event.lat,
+        event.lon,
+    )
+    return shift + event.radius_km > old_radius + 1e-6
+```
+
+Why "shift plus new radius" is the right measure: take any point inside the new circle. Its distance from the new centre is at most the new radius, and the new centre is `shift` away from the old centre, so going via the new centre, the point is at most `shift + new radius` from the old centre. If that sum is at most the old radius, every point of the new circle is inside the old one, and nobody new is reached. If the sum is larger, the point of the new circle that lies straight on from the old centre through the new one is `shift + new radius` away, which is outside the old circle: someone there may be newly inside. The distance is `haversine_km`, the great-circle distance of [chapter 02](02-geohash-and-distance.md). The `1e-6` on the right (one millionth of a kilometre) keeps rounding noise from turning an unchanged circle into a "wider" one.
+
+With the real figures, centres unchanged so the shift is 0:
+
+| Stored | Revision | Shift + new radius | Old radius | Widened? | What is written |
+|---|---|---|---|---|---|
+| M 6.5, 39.4 km | M 7.5 | 0 + 105.9 = 105.9 | 39.4 | yes | figures, circle, status `matching` |
+| M 7.5, 105.9 km | M 7.5 again | 0 + 105.9 = 105.9 | 105.9 | no | nothing |
+| M 7.5, 105.9 km | M 6.8 | 0 + 53.0 = 53.0 | 105.9 | no | figures and the smaller circle (`_area_moved`) |
+
+The last row is a narrowing: M 6.8 is still a warning, its circle of about 53 km lies inside the stored 105.9 km one, and nobody is alerted, because everyone inside it was inside the larger circle already. The map now draws the smaller circle. A move of the centre with the radius unchanged always counts as widening, since any shift above the tolerance makes `shift + r` larger than `r`.
+
+**Why matching again is safe.** `widened` does not try to work out who lies between the two circles. `process_event` in `src/hazards/handlers/match_and_dedupe.py` treats it exactly like `resume`, and says so in a comment:
+
+```python
+    # "widened" goes on like "resume": everyone inside the new area is matched
+    # again, and the delivery ledger drops those who were already told.
+```
+
+So the whole funnel of section 10 runs on the 105.9 km circle, and everyone inside it gets a job, including the people within 39.4 km who were alerted for M 6.5. Their jobs reach the notifier, whose claim in the delivery ledger (section 11) finds a row for this hazard and this tier already there, answers `duplicate`, and sends nothing. The ledger's key is the hazard, the tier and the subscriber; it does not care which circle produced the job. That is why one line of code ("treat it like resume") is enough, and why INV-4 holds exactly as before: the same hazard at the same tier still never reaches the same subscriber twice. What has changed is the meaning of "a revision inside the same tier is silent": it is silent for everyone already told, and it reaches the people who were not. The price is that every person already told costs a job on the queue and a claim attempt in the ledger once more.
+
+Those already told are not told again with the new figure: someone 20 km from the epicentre who received the warning at M 6.5 hears nothing about M 7.5, because they are already warned. Only a higher tier would reach them again.
+
+**Why `matching` in the same write.** The wider circle has to be stored, or the next poll would find it wider again and match again for ever. But storing it creates a trap. Suppose the refresh stored the 105.9 km circle and left the status at `fanned_out`, and the matcher then died before it had queued every job. The message comes back, `claim_event` finds `fanned_out`, calls `_refresh_event`, sees that the stored circle is already 105.9 km, answers `duplicate`, and the people between the circles are lost again. Putting the status back to `matching` in the same update as the circle removes the gap: there is no moment at which the wider circle is stored and the item says the work is done. After a crash the retry finds `matching` and answers `resume`, which fans out again; `mark_fanned_out` sets `fanned_out` at the end as it does for a new tier. This is the "two statuses" idea above, applied to a widening.
+
+**Why cells and polygons never widen.** The first line of `_area_widened` returns `False` for an event defined by cells or by a polygon. The docstring's reason: such events "keep their area for a given id". A heat or rain event is identified by its cell and its UTC date (D-16), and a river flood by its cell and the day its episode started (`flood-<cell>-<start>` in `src/hazards/feeds/open_meteo_flood.py`), so a different area would be a different hazard id and a `new` claim anyway. No feed sends polygons yet (D-07 makes every GDACS event a circle; GAP-18). The events that can widen are circles: USGS earthquakes and every GDACS event.
+
+**The six-hour rule still applies.** `widened` goes on to the age check of section 10 like any other fan-out. A widening that arrives more than six hours after the quake is stored and drawn on the map, and alerts nobody. D-15 in `docs/DECISIONS.md` now has a paragraph, "A revision that widens the circle", which begins "Within six hours, a revision that stays in its tier but makes the circle larger, or moves it, is matched again".
+
+**Two tests.** Both are in `tests/invariants/test_dedupe.py`, and both fail on the code before `4e9201b`. `test_a_revision_that_widens_the_circle_alerts_the_people_newly_inside` puts an epicentre at latitude 30, longitude 70 and three subscribers due east of it, at 20, 70 and 150 km. It first asserts the two radii, 39.4 and 105.9 km. M 6.5 alerts only the subscriber at 20 km. The revision to M 7.5 alerts the one at 70 km, whose alert contains "7.5", and nobody else: the person at 20 km still has one message and the one at 150 km none. The revision then goes through the pipeline again, as two copies at once: nothing changes for anyone, and the stored radius reads 105.9. Last, a revision to M 6.8 narrows the circle and alerts nobody. `test_a_widening_that_crashes_half_way_is_resumed` puts one subscriber 70 km north of the same epicentre, delivers M 6.5 (outside the circle, no alert), then calls `claim_event` for M 7.5 directly and gets `widened`, and stops there, as if the matcher had died. A second call gets `resume`. Delivering the revision then gives that subscriber exactly one alert. Its docstring: "The wider circle is stored in the same write that puts the event back to "matching", so a matcher that dies before queueing every job is repeated instead of skipped."
 
 **Names first.** Before the claim, the matcher resolves renamed events (chapter 03). `canonical_external_id` keeps one small item per name, `ALIAS#usgs#<name> / ALIAS`, holding the name the event was first stored under. When an event arrives with aliases, all its names are looked up; if any is known, the event is given that first name before it is claimed, and the names not yet known are recorded. In `test_a_renamed_usgs_event_is_the_same_hazard`, `at00test1` is stored first; when `us7000test` arrives listing `at00test1` among its aliases, it is treated as `at00test1`, finds `VER#1` already fanned out, and is a `duplicate`. A later M 6.3 under the new name is still recognised as an upgrade.
 
 ### 9.4 What goes wrong without it
 
-Keyed on the hazard alone, the revision to M 6.3 would be a repeat and the people nearest a strong earthquake would keep an advisory that understates it. Keyed on hazard and tier but without the `superseded` rule, GDACS revising an earthquake from Red back to Orange (the real `EQ1573141` of chapter 03) would send "warning" to people who were told "emergency" two weeks before. Without the refresh, a quake revised from 5.6 to 5.9 would stay at 5.6 on the public map for as long as it is shown, and a flood that outlived its 30 days would come back as a new hazard and alert everyone again. Without the `matching` status, `test_t_dedupe_1_matcher_crash_between_claim_and_fan_out_is_recovered` would fail: it records the event, stops as if the matcher had crashed, and then checks that the retry still alerts all three subscribers, once.
+Keyed on the hazard alone, the revision to M 6.3 would be a repeat and the people nearest a strong earthquake would keep an advisory that understates it. Keyed on hazard and tier but without the `superseded` rule, GDACS revising an earthquake from Red back to Orange (the real `EQ1573141` of chapter 03) would send "warning" to people who were told "emergency" two weeks before. Without the refresh, a quake revised from 5.6 to 5.9 would stay at 5.6 on the public map for as long as it is shown, and a flood that outlived its 30 days would come back as a new hazard and alert everyone again. Without the `widened` answer, a quake revised from M 6.5 to M 7.5 would warn the people within 39.4 km and nobody between there and 105.9 km, which is the code before `4e9201b` and BUG-019; the first of the two new tests fails on it with the subscriber at 70 km never alerted. Without the status going back to `matching` in the same write, a matcher that died during that second fan-out would leave the same people out for good, and `test_a_widening_that_crashes_half_way_is_resumed` would get `duplicate` where it expects `resume`. Without the `matching` status, `test_t_dedupe_1_matcher_crash_between_claim_and_fan_out_is_recovered` would fail: it records the event, stops as if the matcher had crashed, and then checks that the retry still alerts all three subscribers, once.
 
 ## 10. The matcher step by step (CON-079)
 
@@ -747,7 +848,7 @@ What the tests prove of the redrive comes in two parts. `test_redrive_starts_a_m
 | CON-075 | Strong and eventual consistency; a pointer item in place of an index | [Section 6](#6-strong-and-eventual-consistency-and-the-pointer-item-con-075) |
 | CON-076 | Conditional writes, transactions, and a counter that cannot drift | [Section 7](#7-conditional-writes-and-transactions-con-076) |
 | CON-077 | A budget reservation as one conditional update | [Section 8](#8-the-call-budget-as-a-conditional-update-con-077) |
-| CON-078 | Deduplication by hazard and tier: new, resume, duplicate, superseded | [Section 9](#9-is-this-event-news-con-078) |
+| CON-078 | Deduplication by hazard and tier (new, resume, widened, duplicate, superseded), and a widened circle matched again | [Section 9](#9-is-this-event-news-con-078) |
 | CON-079 | Matching as a funnel, and old events that are stored but alert nobody | [Section 10](#10-the-matcher-step-by-step-con-079) |
 | CON-080 | Idempotency and the delivery ledger: claim, send, record | [Section 11](#11-idempotency-and-the-delivery-ledger-con-080) |
 | CON-081 | Stale claims, and the send with an unknown outcome | [Section 12](#12-stale-claims-and-the-send-nobody-can-account-for-con-081) |

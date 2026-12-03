@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md). [Chapter 06](06-aws-and-the-zero-dollar-design.md) covers the template audit that `make check` runs.
 
-Checked against commit `abb55c5` of the code repository. Counts of tests, and the results of running the linter on older commits, come from running the tools at that commit on the build machine.
+Checked against commit `4e9201b` of the code repository. Counts of tests, and the results of running the linter on older commits, come from running the tools at that commit on the build machine.
 
 ---
 
@@ -150,7 +150,7 @@ The plan defines the system by seven invariants, each with a named test (T-COST-
 
 ### 4.3 How this project does it
 
-At this commit `uv run pytest` collects 185 tests in three folders: `tests/unit/` (79: geo-maths, feed adapters, the web page), `tests/integration/` (12: the bot conversation, the web API, the Gate B drill) and `tests/invariants/` (94: one file per invariant). The settings in `pyproject.toml`:
+At this commit `uv run pytest` collects 187 tests in three folders: `tests/unit/` (79: geo-maths, feed adapters, the web page), `tests/integration/` (12: the bot conversation, the web API, the Gate B drill) and `tests/invariants/` (96: one file per invariant). The two newest are in `tests/invariants/test_dedupe.py` and came with the last commit, `4e9201b`: they prove that a revised earthquake whose circle grows reaches the people newly inside it (BUG-019 in [chapter 08](08-bugs-and-known-gaps.md)). The settings in `pyproject.toml`:
 
 ```toml
 addopts = "-q --strict-markers"
@@ -177,6 +177,8 @@ Every property test runs 200 generated examples. A real one, from `tests/invaria
 ### 4.4 What goes wrong without it
 
 The whole run takes about two minutes on the build machine. That is too long to sit through at every commit, which fits where the hooks put it: the tests run before a push, and only the quick checks run at every commit (section 7). A suite nobody waits for is a suite that gets skipped, so the two-minute figure is worth watching as tests are added.
+
+A green test proves something only if it could have been red. One assertion in `tests/invariants/test_dedupe.py` was meant to show that a re-poll with nothing new writes nothing, and it compared the events table's `ItemCount` before and after. An update changes an item in place and leaves the count as it was, so the assertion would have passed whatever the code wrote. Three chapter writers found it separately, and since `4e9201b` the test wraps `update_item` and asserts that no write was made ([chapter 08](08-bugs-and-known-gaps.md)). The habit it teaches: when you write a test that says "nothing happened", break the code on purpose once and watch the test fail.
 
 ## 5. moto: a mock of AWS, and its limits (CON-154)
 
@@ -297,7 +299,7 @@ check: lint type secrets test  ## the only gate: run before every push
 	@echo "make check: all green"
 ```
 
-Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), and all 185 tests, which include the audit of the template synthesized in process. make stops at the first step that fails, so "all green" is printed only if all four passed.
+Four steps in order: ruff (format and lint), mypy, the secret scan (section 8), and all 187 tests, which include the audit of the template synthesized in process. make stops at the first step that fails, so "all green" is printed only if all four passed.
 
 | Target | What it does |
 |---|---|
@@ -474,7 +476,7 @@ The helper finds Node, runs one script in the `web/` folder, and returns what it
 
 This works because of how `web/lib.js` is written: pure functions only, "No DOM, no network", wrapped so that the same file becomes `window.HazardLib` in a browser and a module in Node.
 
-Four of the eight tests in the file use Node: the sign-up payload, the refusal of bad inputs, the cell rectangles, and one value exactly half way between two hundredths, where JavaScript and Python round differently and the test pins that the bot reads back what the page chose ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). The other four need no interpreter at all. They read `index.html` and `app.js` as text and check properties of the text: no inline script, no `innerHTML`, every outside host named in the security policy, both languages with the same keys, and the checksum of the copied Leaflet file.
+Four of the eight tests in the file use Node: the sign-up payload, the refusal of bad inputs, the cell rectangles, and one value, 24.865, that looks exactly half way between two hundredths but is stored in binary a hair below it, so that Python rounds it down and JavaScript (which multiplies by 100 first and gets exactly 2486.5) rounds it up; the test pins that the bot reads back what the page chose ([chapter 05](05-the-bot-the-web-page-and-privacy.md)). The other four need no interpreter at all. They read `index.html` and `app.js` as text and check properties of the text: no inline script, no `innerHTML`, every outside host named in the security policy, both languages with the same keys, and the checksum of the copied Leaflet file.
 
 ### 11.4 What goes wrong without it
 
@@ -497,6 +499,7 @@ With no CI, a check is a command a person runs and whose result a person reads. 
 The history at this commit, oldest last:
 
 ```text
+4e9201b Alert the people a widened circle newly reaches
 abb55c5 Fix what the second read of the code found
 047aa1a Fix what writing the teaching chapters found
 1f9b81d Stop a notifier batch before it runs out of time; give the flood poll room
@@ -507,7 +510,7 @@ abb55c5 Fix what the second read of the code found
 eb8fe0f Scaffold, geo-math, feed adapters and pipeline handlers
 ```
 
-Eight commits, all on 2026-12-02. The bodies carry the reasons. The second, for instance, records why floods are identified by episode: "The drill showed that a flood identified by ISO week alerts twice across a week boundary" (BUG-003). The sixth explains a change by its consequence: "A batch of ten sends, each allowed eight seconds, could outlast the notifier's thirty." The last two list what was found while these chapters were being written. `047aa1a` begins "Reading the code to teach it turned up six things." `abb55c5` begins "The chapter writers read every module to teach it and reported what did not hold up", and lists, among others, a GDACS bookmark saved before its events were on the queue, an alert already queued that was still sent after `/stop`, and a 1,000 km circle at a pole that exceeded the cover limit (BUG-015, BUG-016 and BUG-018 in [chapter 08](08-bugs-and-known-gaps.md)).
+Nine commits: the first eight on 2026-12-02, the last on 2026-12-03. The bodies carry the reasons. The second, for instance, records why floods are identified by episode: "The drill showed that a flood identified by ISO week alerts twice across a week boundary" (BUG-003). The sixth explains a change by its consequence: "A batch of ten sends, each allowed eight seconds, could outlast the notifier's thirty." The last three list what was found while these chapters were being written. `047aa1a` begins "Reading the code to teach it turned up six things." `abb55c5` begins "The chapter writers read every module to teach it and reported what did not hold up", and lists, among others, a GDACS bookmark saved before its events were on the queue, an alert already queued that was still sent after `/stop`, and a 1,000 km circle at a pole that exceeded the cover limit (BUG-015, BUG-016 and BUG-018 in [chapter 08](08-bugs-and-known-gaps.md)). `4e9201b` names its bug in the first lines of the body: "A revision that stays in its tier but makes the circle larger (M 6.5 to M 7.5 is a warning both times; 39 km becomes 106 km) never matched again, so everyone between the two circles was missed." (BUG-019.)
 
 Now the lint record. For this chapter each commit was exported to a scratch folder and ruff (0.17.6, the version in `uv.lock`) was run on it with that commit's own settings:
 
@@ -521,6 +524,7 @@ Now the lint record. For this chapter each commit was exported to a scratch fold
 | `1f9b81d` | clean | clean | yes |
 | `047aa1a` | clean | clean | yes |
 | `abb55c5` | clean | clean | yes |
+| `4e9201b` | clean | clean (64 files) | yes |
 
 The first two commits predate the gate: the `Makefile` and `make check` arrive in the third, which is also the first clean one. The fourth is the instructive one. `make check` existed, and a commit with two lint errors was made anyway. Both are rule `RUF100` in `scripts/dev_server.py`: a `# noqa` comment that silences nothing. The next commit removes the two comments.
 
@@ -585,6 +589,6 @@ Three rules follow, and the repository already holds the pattern for each.
 5. It passes its own object with a `get_remaining_time_in_millis` method as the `context` argument of `handle_batch`, in `test_a_batch_that_runs_out_of_time_returns_the_rest_untouched`. If the function fetched the Lambda context or the clock itself, a test could not substitute them (CON-155).
 6. Each distinct value of the dimension counts as its own custom metric, so one metric would become four, and only ten are free. The feed's name is in the `feed_failed` log line written beside the metric (CON-158, `src/hazards/common/logging.py`).
 7. A step of `make check` failed, so the final line was never printed, but the pipe's exit status is that of `tail`, which succeeded. Run the gate without a pipe, or use `set -o pipefail`; and install the hooks with `make install` so the tools run directly at commit and push (CON-161, BUG-009).
-8. The four tests in `tests/unit/test_web.py` that start Node were skipped: the agreement of the page and the bot on the sign-up payload, the page's refusal of bad inputs, the cell rectangles, and the half-way value that the two languages round differently (CON-160).
+8. The four tests in `tests/unit/test_web.py` that start Node were skipped: the agreement of the page and the bot on the sign-up payload, the page's refusal of bad inputs, the cell rectangles, and the value near a half (24.865) that the two languages round differently (CON-160).
 
 </details>
