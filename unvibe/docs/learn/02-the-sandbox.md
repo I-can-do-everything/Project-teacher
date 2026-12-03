@@ -49,8 +49,9 @@ The whole threat model is the comment at the top of the sandbox module. It lists
  *   - no bind mounts: the source is streamed in as a tar, so the container
  *     cannot read the host's home directory and cannot write back to the
  *     checkout;
- *   - no host environment: only the mock, per-run values in the spec are set,
- *     and the target's own `.env` files are left out of the copy;
+ *   - no host environment: the container gets six fixed variables (NODE_ENV,
+ *     PORT and the like) plus the mock, per-run values in the spec, and the
+ *     target's own `.env` files are left out of the copy;
  *   - no route out: it sits on an internal Docker network whose bridge has no
  *     address on the host, so it cannot reach the internet, the host, or any
  *     service listening on the host;
@@ -660,11 +661,23 @@ Every browser context the fence opens gets a request filter before any page load
   });
 ```
 
-The app's own origin is always allowed. Anything else must be listed. The list that `applyFencedPatch` passes is `sandbox.hostOrigins`: the loopback ports this sandbox published and nothing more.
+The app's own origin is always allowed. Anything else must be listed. The list for a sandboxed app is `sandbox.hostOrigins`.
 
-`hostOrigins` is a getter on `Sandbox` in `packages/core/src/sandbox.ts`. It returns the app's URL plus `http://127.0.0.1:<port>` for every port the gateway forwards.
+`packages/core/src/sandbox.ts`, getter `hostOrigins` on `Sandbox`:
 
-So a page of the `saas-dashboard` fixture may call the sandbox's Supabase port, and may not call port 5432 of your laptop. Service workers, scripts that can keep running outside a page, are blocked when the context is created.
+```ts
+  /**
+   * The loopback origins a browser driving this app may talk to: the app itself and the HTTP
+   * services the stacks expose. Raw TCP forwards, such as a database port, are left out.
+   */
+  get hostOrigins(): string[] {
+    return [this.appUrl, ...this.httpForwards.map((f) => `http://127.0.0.1:${f.listen}`)];
+  }
+```
+
+So a page of the `saas-dashboard` fixture may call the sandbox's Supabase port, and may call neither the sandbox's own database port nor port 5432 of your laptop. Until commit `e07ec5c` the getter also listed raw TCP forwards such as the Postgres port, which no browser has any business calling ([chapter 08](08-bugs-and-known-gaps.md), BUG-013).
+
+The list is fixed when the baseline is recorded. `recordBaseline` stores it in the baseline as `allowedOrigins`, and `verifyBaseline` reads it back from there rather than taking a list of its own. The browser that checks a patch is therefore held to exactly the same allow-list as the browser that wrote down what worked. If the two lists differed, a request blocked on one walk and allowed on the other would look like a regression, or hide one ([chapter 04](04-worktrees-and-the-regression-fence.md), CON-040). Service workers, scripts that can keep running outside a page, are blocked when the context is created.
 
 The second wall is Chromium's own sandbox. `docs/API_NOTES.md` records a surprise: Playwright launches Chromium with that sandbox off by default. The fence turns it on, with one exception.
 
@@ -776,7 +789,7 @@ It starts with a control: the host can reach its own listener, so a silent liste
 | Create the network without the isolated gateway mode | 2 of 13: the configuration check, and the live probe, which connected to the host |
 | Pass the host environment into the container, and stop filtering `.env` files | 4 of 13 |
 
-The third break, skipping the `git reset` in the fence's rollback, failed 6 of 7 tests in `T-FENCE-1` and belongs to [chapter 04](04-worktrees-and-the-regression-fence.md). After each break the code was put back. The working rules in the repository's `CLAUDE.md` make this a standing duty: after changing `sandbox.ts` or any other invariant module, break it once on purpose and confirm the matching test fails.
+The third break, skipping the `git reset` in the fence's rollback, failed 6 of the 7 tests `T-FENCE-1` had then and belongs to [chapter 04](04-worktrees-and-the-regression-fence.md). After each break the code was put back. The working rules in the repository's `CLAUDE.md` make this a standing duty: after changing `sandbox.ts` or any other invariant module, break it once on purpose and confirm the matching test fails.
 
 ### 12.4 What goes wrong without it
 
@@ -807,11 +820,9 @@ Running `make check` on your own machine is the third of the four decisions the 
 
 > **Plan and code differ.** The plan names one test, `T-SANDBOX-1`. The code splits it over two files: 13 tests in `tests/invariants/sandbox.docker.test.ts`, which need Docker, and 4 in `tests/invariants/browser.test.ts`, which do not. The browser fence is an addition the plan did not ask for.
 
-> **Comment and code differ, slightly.** The module comment in `sandbox.ts` says "only the mock, per-run values in the spec are set". `deploy` also sets six fixed variables (`NODE_ENV`, `PORT`, `HOSTNAME`, `HOST`, `CI`, `NEXT_TELEMETRY_DISABLED`), and the base image brings its own (`PATH`, `NODE_VERSION`, `YARN_VERSION`). None comes from the host. ADR 0001 words it more exactly: "a fixed handful of variables plus the spec's mock values".
+> **Fixed since the first draft.** Three differences this chapter first recorded were corrected in `e07ec5c`. The module comment in `sandbox.ts` now names the six fixed variables `deploy` sets. The gate report now says the spy cannot reach the addresses ending in `.1`, `.254` and `.255` next to its own, which is what the test tries, instead of "the first and last addresses of its own subnet". And `hostOrigins` no longer lists raw TCP forwards. ADR 0001 also now says plainly that the hardening and the self-check apply to the app container only.
 
-> **Gate report and test differ, slightly.** The gate report says the spy cannot connect to "the first and last addresses of its own subnet". The test tries the addresses ending in `.1`, `.254` and `.255` that share the first three numbers of the container's own address. Whether the last two are the end of the subnet depends on the subnet size Docker chose, which the test does not read.
-
-> **Name and content differ.** `hostOrigins` lists every forwarded loopback port as an `http://` origin, including plain TCP forwards such as the Postgres port. A browser has no use for that port. It is harmless, since the port belongs to the sandbox, but the list is wider than "places a browser may talk to" needs.
+> **A limit, stated.** The backing services (Postgres, GoTrue, PostgREST, the mock model) run trusted images on the same isolated network with `no-new-privileges` only. They keep their capabilities, because Postgres has to change user when it starts, and `inspect()` does not check them. They cannot reach the host either, because the network is the same.
 
 ---
 

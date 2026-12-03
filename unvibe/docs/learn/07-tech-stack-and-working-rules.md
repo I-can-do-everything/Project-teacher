@@ -161,16 +161,16 @@ The layout and the counts, from the run of 2 December 2026:
 | | `run_store.test.ts` | 4 | nothing |
 | | `cli.test.ts` | 2 | `tsx` |
 | `tests/invariants/` | `evid.test.ts` (`T-EVID-1`) | 10 | nothing |
-| | `isol.test.ts` (`T-ISOL-1`) | 35 | git |
+| | `isol.test.ts` (`T-ISOL-1`) | 38 | git |
 | | `nocheat.test.ts` (`T-NOCHEAT-1`) | 18 | git |
 | | `git.test.ts` (`T-GIT-1`) | 8 | git |
 | | `browser.test.ts` (`T-SANDBOX-1`, browser side) | 4 | Chromium |
 | | `sandbox.docker.test.ts` (`T-SANDBOX-1`) | 13 | Docker |
-| | `fence.docker.test.ts` (`T-FENCE-1`) | 7 | Docker, Chromium |
-| `tests/fixtures/` | `planted.test.ts` | 29 | nothing |
+| | `fence.docker.test.ts` (`T-FENCE-1`) | 8 | Docker, Chromium |
+| `tests/fixtures/` | `planted.test.ts` | 34 | nothing |
 | | `boot.docker.test.ts` | 14 | Docker |
 
-That is 114 tests in 9 files without Docker and 34 tests in 3 files with it. `docs/PROGRESS.md` gives the times on the build machine: about 15 seconds and about 2 minutes 10 seconds.
+That is 122 tests in 9 files without Docker and 35 tests in 3 files with it. `docs/PROGRESS.md` gives the times on the build machine: about 15 seconds and about 2 minutes 15 seconds.
 
 "Fast" does not mean "pretend". The git tests create real throwaway repositories with `tests/helpers/temp_repo.ts`, and `browser.test.ts` launches a real browser against a real local server.
 
@@ -254,8 +254,8 @@ All the targets:
 | Target | What it does |
 | --- | --- |
 | `make setup` | Installs dependencies from the lockfile and downloads the Chromium that Playwright drives |
-| `make check-fast` | Format check, lint, type check, the 114 tests that need no Docker |
-| `make check-docker` | The 34 tests that need Docker. Fails if Docker is not running |
+| `make check-fast` | Format check, lint, type check, the 122 tests that need no Docker |
+| `make check-docker` | The 35 tests that need Docker. Fails if Docker is not running |
 | `make check` | Both of the above. The default target, so plain `make` runs it |
 | `make gate-a` | Every test in `tests/invariants/`, one file at a time |
 | `make format` | Rewrites files into Prettier's layout |
@@ -398,7 +398,7 @@ Take the API notes. The most important discovery of Phase 0 is in there: a Docke
 
 ### 10.1 The idea
 
-Working rules are the habits a project insists on, written down. Unvibe's are in `CLAUDE.md`, a file of 33 lines. Three of them carry most of the weight.
+Working rules are the habits a project insists on, written down. Unvibe's are in `CLAUDE.md`, a file of 37 lines. Four of them carry most of the weight.
 
 ### 10.2 Why it matters here
 
@@ -440,6 +440,16 @@ Each row is evidence that a test can fail. That is not the same as evidence that
 
 The "no hints" rule protects Gate B. If a fixture said `// planted: SD-07` above its broken database rule, a scanner could score full marks by searching for the comment. `planted.test.ts` searches every fixture file for such words and fails if it finds one ([chapter 06](06-the-fixture-apps.md), CON-059).
 
+**Rule four: green tests are not the end.** This rule was added after Phase 0, because of what happened to it.
+
+`CLAUDE.md`, section "Green tests are not the end":
+
+```text
+Phase 0 passed every test and still had five defects, found only when the code was read line by line to explain it. Before calling a guard done, try inputs the tests do not contain, and add each one that gets through as a test.
+```
+
+The five were found while this folder was being written. Explaining a guard means asking "and what if someone does this instead?", and the answers were tried by hand. Two of the inputs got straight through the visual diff guard. [Chapter 08](08-bugs-and-known-gaps.md) tells all five stories, round 2. A test suite checks the cases its author thought of. A mutation check shows that a test can fail. Neither shows that the cases are the right ones. Only trying new inputs does.
+
 The remaining rules are the gate itself (section 5) and one about stopping: at every gate in the plan, write the report and do not start the next phase until you have signed (chapter 01, CON-011).
 
 ### 10.4 What goes wrong without it
@@ -458,19 +468,20 @@ This section is about Unvibe's own repository, not about the branches Unvibe cre
 
 ### 11.3 How this project does it
 
-At the verified commit there are two branches and three commits.
+At the verified commit there are two branches and four commits.
 
 | Branch | Commit | What it holds |
 | --- | --- | --- |
 | `main` | `76d6988` "Add the Unvibe build plan" | One file: `docs/PLAN.md` |
 | `claude/vigilant-dirac-bzazub` | `413131a` "Build Phase 0: core contracts, sandbox, fence, guards and fixtures" | The monorepo, both packages, the fixtures, every test, the README and `CLAUDE.md` |
 | | `4876a2f` "Document Phase 0 and write the Gate A report" | `PROGRESS.md`, `API_NOTES.md`, the four ADRs, `gates/gate-a.md` |
+| | `e07ec5c` "Close five holes found while writing the teaching chapters" | Fixes in `diff_guard.ts`, `nocheat.ts`, `fence.ts`, `worktree.ts` and `sandbox.ts`, their tests, and the doc corrections, including a new section of the Gate A report |
 
 So if you open the repository on GitHub and look at the default branch, you see the plan and nothing else. Phase 0 is on the work branch. Nothing has been merged into `main`, which fits the gate: the work is waiting for your review.
 
 Each commit message has a subject line, a body in full sentences saying what the commit contains and why, and two trailer lines at the end: a co-author credit and a link to the Claude Code session that made the commit. The body of `413131a` ends with the numbers the commit was accepted on: "make check: 114 tests without Docker, 34 with, all passing."
 
-All Phase 0 bugs were found and fixed before the first code commit, so the fixes are inside `413131a` and there is no separate fixing commit to point at. [Chapter 08](08-bugs-and-known-gaps.md) tells those stories.
+The bugs found while building Phase 0 were fixed before the first code commit, so their fixes are inside `413131a` with no separate commit to point at. The five found later, while this folder was written, each have a real fixing commit: `e07ec5c`, which ends "make check: 122 tests without Docker, 35 with, all passing." [Chapter 08](08-bugs-and-known-gaps.md) tells both rounds.
 
 ### 11.4 What goes wrong without it
 
@@ -548,13 +559,9 @@ Without `doctor`, an unsuitable machine shows up as a wall of failing tests with
 
 ## Where the docs and the code differ
 
-> **Docs and code differ.** The plan's stack table names `ts-morph`, `tree-sitter`, `postcss` and `sql-parser-cst` for static analysis. None is a dependency of the repository. The two modules that parse code use the `typescript` package's compiler API directly (section 6). ADR 0004, which lists the departures from the plan, does not mention this one. The plan's tools are meant for the Phase 1 scanners, which do not exist yet.
+> **Docs and code differ, now recorded.** The plan's stack table names `ts-morph`, `tree-sitter`, `postcss` and `sql-parser-cst` for static analysis. None is a dependency of the repository. The two modules that parse code use the `typescript` package's compiler API directly (section 6). Since `e07ec5c`, ADR 0004 lists this departure with its reason: Phase 0 only parses TypeScript and JSX, and the Phase 1 scanners add the others when they need CSS and SQL.
 
-> **Docs and code differ.** `CLAUDE.md` says "`make check` must pass before every commit". The pre-commit hook the repository ships runs `make check-fast`, and nothing installs the hook for you. The Docker half of the gate is enforced by the written rule only (section 5).
-
-> **Docs and code differ, slightly.** `docs/API_NOTES.md` and `CLAUDE.md` both say the sandbox "retries four times" when an image pull fails. `ensureImage` makes four attempts in total: one try and three retries (section 8).
-
-> **Docs and code differ, slightly.** The comment above `clean-sandbox` in the `Makefile` says it removes "any container, network or image" a crashed run left behind. The two commands under it remove containers and networks. Images stay.
+> **A rule only partly enforced.** `CLAUDE.md` says "`make check` must pass before every commit". The pre-commit hook the repository ships runs `make check-fast`, and nothing installs the hook for you. Since `e07ec5c`, `CLAUDE.md` says so itself: the hook alone is not enough. The Docker half of the gate is still enforced by the written rule only (section 5).
 
 > **Docs and code differ.** The plan says `make check` proves each task. `make check` needs Docker, so `make check-fast` was added as the inner loop (ADR 0004).
 
@@ -596,6 +603,6 @@ Without `doctor`, an unsuitable machine shows up as a wall of failing tests with
 3. `diff_guard.ts` and `nocheat.ts` call the compiler's API directly, so the compiler's version is part of how INV-3 and INV-4 are enforced. `docs/API_NOTES.md` records that the pin exists because the registry's latest major is 7 and the API in use is the 5.x one. A range within 5.x is less dangerous than no pin, but it still lets an update change the parser without a decision. `T-ISOL-1` (35 tests) and `T-NOCHEAT-1` (18 tests) are the ones that exercise the parser. Section 7.
 4. "Target code never runs on the host: no `npm install`, no `npm run`, no `import` of a target file outside the sandbox. Parsing is fine." (`CLAUDE.md`). Importing a config file executes it, and a Tailwind config is ordinary JavaScript that can do anything. The scanner may read the file as text and parse it, as `diff_guard.ts` does, or run it inside the sandbox. Section 10.
 5. They affect only the Docker image build that installs a target's dependencies: which network that build uses, a certificate file it trusts, and a proxy it goes through (`local.mk.example`, and `installNetworkFromEnv` in `packages/core/src/sandbox.ts`). They are never passed into a sandbox container. On a normal connection you should not need them. The template says they are for Claude Code cloud sessions and corporate proxies. A failure at that step on a home connection is more likely a registry or Docker Hub problem, for example the `429` recorded in `docs/API_NOTES.md`, and worth retrying first. Section 12.
-6. It prints "Docker is not running. The sandbox tests cannot be skipped: Gate A depends on them." and exits with an error, so `make check` fails. It does not skip the 34 tests and report success. A gate that quietly passes when its most important checks did not run would be an escape hatch built into the project. `CLAUDE.md` says the same: "The Docker tests are not optional." Section 5.
+6. It prints "Docker is not running. The sandbox tests cannot be skipped: Gate A depends on them." and exits with an error, so `make check` fails. It does not skip the 35 tests and report success. A gate that quietly passes when its most important checks did not run would be an escape hatch built into the project. `CLAUDE.md` says the same: "The Docker tests are not optional." Section 5.
 
 </details>

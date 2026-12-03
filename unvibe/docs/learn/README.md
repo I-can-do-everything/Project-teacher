@@ -66,4 +66,4 @@ repository, under `unvibe/`, so the teaching material never mixes with the
 code it describes. Paths in the chapters are relative to the code
 repository's root.
 
-<!-- learn: verified-commit=4876a2f date=2026-12-02 -->
+<!-- learn: verified-commit=e07ec5c date=2026-12-02 -->

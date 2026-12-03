@@ -205,9 +205,7 @@ The mechanism is called the regression fence. Before any change, a real browser 
     return reject(deploy.stage === "build" ? "build" : "start", true);
   }
 
-  const fence = await verifyBaseline(sandbox.appUrl, baseline, {
-    allowedOrigins: sandbox.hostOrigins,
-  });
+  const fence = await verifyBaseline(sandbox.appUrl, baseline);
   if (!fence.ok) {
     outcome.regressions = fence.regressions;
     return reject("regression", true);
@@ -218,7 +216,7 @@ The mechanism is called the regression fence. Before any change, a real browser 
 
 Without this rule you get the death spiral of section 2: each fix is judged only by whether it did what it meant to, never by what it broke.
 
-Enforced by `T-FENCE-1`, which throws a build-breaking patch, a page-crashing patch and a page-hiding stylesheet at a fixture app and checks each is rolled back. Taught in [chapter 04](04-worktrees-and-the-regression-fence.md).
+Enforced by `T-FENCE-1`, which throws a build-breaking patch, a page-crashing patch, a page-hiding stylesheet and a patch that leaves behind files git ignores at a fixture app, and checks each is rolled back. Taught in [chapter 04](04-worktrees-and-the-regression-fence.md).
 
 ## 6. INV-2 Evidence before opinion (CON-006)
 
@@ -440,7 +438,7 @@ The task names are shortened from the plan. The states are from `docs/PROGRESS.m
 
 Phase 1 is blocked on your signature at Gate A. `docs/PROGRESS.md` says so in one line: "Not started. Blocked on Gate A."
 
-What "done" means for Phase 0 is recorded as numbers. From `docs/PROGRESS.md`: on 2 December 2026 `make check` ran 114 tests that need no Docker and 34 that do, all passing. From the Gate A report: all three fixture apps boot in the sandbox, and 8 of the security defects planted in them are attacked over HTTP in a test and confirmed real. The other 17 planted defects are tied to exact text in the fixture source but have not yet been found by any tool. Finding them is Phase 1's job and Gate B's measure.
+What "done" means for Phase 0 is recorded as numbers. From `docs/PROGRESS.md`: on 2 December 2026 `make check` ran 122 tests that need no Docker and 35 that do, all passing. From the Gate A report: all three fixture apps boot in the sandbox, and 8 of the security defects planted in them are attacked over HTTP in a test and confirmed real. The other 17 planted defects are tied to exact text in the fixture source but have not yet been found by any tool. Finding them is Phase 1's job and Gate B's measure.
 
 Phase 0 also left work for later tasks, in the "Carried forward" table of `docs/PROGRESS.md`. [Chapter 08](08-bugs-and-known-gaps.md) goes through it.
 
@@ -460,7 +458,7 @@ Every chapter cites files by path. This section is where you learn the shape onc
 
 ### 13.3 The map as it is on disk
 
-At commit `4876a2f`, on the branch `claude/vigilant-dirac-bzazub`:
+At commit `e07ec5c`, on the branch `claude/vigilant-dirac-bzazub`:
 
 ```text
 README.md  CLAUDE.md  Makefile  package.json  pnpm-workspace.yaml  pnpm-lock.yaml
@@ -570,6 +568,6 @@ The build plan is `docs/PLAN.md`. Where it and the code disagree, this folder te
 3. INV-4. `scanForCheats` runs first in `applyFencedPatch` (`packages/core/src/fence.ts`), reports a `ts-suppression` violation with the file and line, and the patch is rejected at stage `cheat` and rolled back. It is never built, so the fact that the build would pass never comes into it. `T-NOCHEAT-1` in `tests/invariants/nocheat.test.ts` covers each suppression comment.
 4. No. The command does not exist: the CLI has only `doctor`, and `tests/unit/cli.test.ts` checks that `audit` is rejected with exit code 2. What exists is the rule for findings (step 1) with no scanner to produce any, the fence (step 2) for pages a signed-out visitor can load, the worktree and the two patch guards (step 3) with nothing that writes a patch, and the sandbox and scorecard arithmetic (step 4). Section 2.3 has the table.
 5. Because everything after it runs or changes a target, and that is only acceptable if the sandbox holds. The plan's "if it fails" entry for Gate A is "Block all execution until container isolation passes". You are asked to sign the gate or say what is missing, to accept or change the departures in ADR 0004, to run `make setup`, `pnpm run unvibe doctor` and `make check` on your own machine, and, later, to choose the model provider for Phase 2 (`docs/gates/gate-a.md`, "Decisions for the owner").
-6. On the branch `claude/vigilant-dirac-bzazub`. `main` holds only the first commit, `76d6988`, which adds `docs/PLAN.md`. Phase 0 is two commits on the work branch, `413131a` (the code, fixtures and tests) and `4876a2f` (the documents and the Gate A report). It stays there until you have reviewed it. [Chapter 07](07-tech-stack-and-working-rules.md), CON-077.
+6. On the branch `claude/vigilant-dirac-bzazub`. `main` holds only the first commit, `76d6988`, which adds `docs/PLAN.md`. Phase 0 is three commits on the work branch: `413131a` (the code, fixtures and tests), `4876a2f` (the documents and the Gate A report) and `e07ec5c` (five defects found while writing this folder, fixed and tested). It stays there until you have reviewed it. [Chapter 07](07-tech-stack-and-working-rules.md), CON-077.
 
 </details>

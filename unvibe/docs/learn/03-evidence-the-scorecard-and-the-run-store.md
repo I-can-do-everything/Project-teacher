@@ -459,7 +459,7 @@ The pattern is checked in three places: here in `createRun`, in `fixBranchName` 
 
 The run id is put into shell-free but name-sensitive places. An id like `../../etc` would become a directory path. An id with a space or a capital letter is not a valid Docker name. `T-SANDBOX-1` passes `"../escape"` to the sandbox and `T-GIT-1` passes `"../../etc"` to the worktree code, and both are refused with "invalid run id" before anything is created.
 
-And again the honest state: the store's comment says the event log holds "fence results, rollbacks, sandbox boots". At this commit nothing writes events except a unit test. The fence in [chapter 04](04-worktrees-and-the-regression-fence.md) returns its outcome to its caller and does not record it. Wiring the two together belongs to the commands that Phase 1 and Phase 2 add.
+And again the honest state, which the store's own comment now states: the event log is meant for fence results, rollbacks and sandbox boots, and nothing writes to it yet except a unit test. The fence in [chapter 04](04-worktrees-and-the-regression-fence.md) returns its outcome to its caller and does not record it. Wiring the two together belongs to the commands that Phase 1 and Phase 2 add.
 
 ## 8. How T-EVID-1 proves it (CON-033)
 
@@ -542,9 +542,9 @@ What `T-EVID-1` does not show: that any scanner produces good evidence. It tests
 
 > **Plan and code differ.** The plan lists `scorecard.ts` and a "SQLite run store" without naming a library. The code uses Node's built-in `node:sqlite` (ADR 0004).
 
-> **Comment and code differ.** The module comment of `run_store.ts` says the event log holds "fence results, rollbacks, sandbox boots". Nothing writes such events yet. `fence.ts` and `sandbox.ts` import only `RUN_ID_PATTERN` from the store.
+> **Fixed since the first draft.** Two comments this chapter first recorded as overstating the code were corrected in `e07ec5c`. The module comment of `run_store.ts` now says the event log is meant for fence results, rollbacks and sandbox boots, and that nothing writes to it yet. The comment on `AstProofSchema` now says the proof is checked against the file "when a repository root is given".
 
-> **Comment and code differ, slightly.** The comment on `AstProofSchema` says the proof is "Checked against the file on disk". That is true only when the caller passes `repoRoot`. `RunStore.addFinding` defaults to an empty context, so a caller that forgets the root stores AST proofs unchecked against their files.
+> **Limits, stated.** Three things remain true and are worth knowing. `RunStore.addFinding` defaults to an empty context, so a caller that forgets `repoRoot` stores AST proofs unchecked against their files. `bodySha256` in an exploit step and `screenshot` in a geometry proof are checked for shape only: nothing recomputes the hash or opens the image. And the store has no duplicate check of its own beyond the primary key on `(run_id, id)`, which makes a second insert fail, with no test of that yet.
 
 ---
 
