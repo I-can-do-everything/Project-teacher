@@ -7,7 +7,7 @@ What you will learn:
 - Why git itself can run code from a repository, and the settings that stop it
 - How a finished fix branch is audited, and why Unvibe has no way to push
 - What the regression fence records about a running app before any patch, and what it deliberately leaves out
-- The order of checks one patch goes through, and why the cheap ones come first
+- The order of checks one patch goes through, why the cheap ones come first, and why a file git ignores is refused
 - What a rollback does, how long it took when measured, and how the sandbox is put back
 - How `T-GIT-1` and `T-FENCE-1` prove all of this, and what they do not cover yet
 
@@ -80,9 +80,7 @@ The alternative is to stash your changes, switch branch, patch, switch back and 
 
 ### 2.1 The idea
 
-A commit message has a first line (the subject), an optional body, and optionally some trailers. A trailer is a line at the very end in the form `Key: value`. Git knows how to read trailers back out, so they work as machine-readable labels on a commit. `Signed-off-by:` is the best known one.
-
-"Atomic" means one commit does one thing. "Reversible" means you can undo that one thing, or take only that one thing, without touching the rest.
+A commit message has a first line (the subject), an optional body, and optionally some trailers. A trailer is a line at the very end in the form `Key: value`. Git knows how to read trailers back out, so they work as machine-readable labels on a commit. `Signed-off-by:` is the best known one. "Atomic" means one commit does one thing. "Reversible" means you can undo that one thing, or take only that one thing, without touching the rest.
 
 ### 2.2 Why it matters here
 
@@ -197,7 +195,7 @@ What each setting is for:
 | `GIT_TERMINAL_PROMPT=0` | Git fails instead of waiting for a password |
 | `LC_ALL=C` | Git's messages come out in plain English whatever the machine's language, so code that reads them behaves the same everywhere |
 
-`commitPillar` also passes `--no-verify`, which skips the commit hooks a second way. Either one alone would do. Both are there so that removing one by accident does not open the door.
+`commitPillar` also passes `--no-verify`, which skips the commit hooks a second way. For a commit either one alone would do. Both are there so that removing one by accident does not open the door.
 
 ### 3.4 What goes wrong without it
 
@@ -373,7 +371,36 @@ const OBSERVE_SCRIPT = `(() => {
 
 Which routes are walked? The caller passes a list. `discoverRoutes` can build one: it starts at `/`, collects every link on the page that stays on the app's origin, and follows them breadth first up to a limit of 25.
 
-The browser that does this walking executes the target's page scripts, on the host. [Chapter 02](02-the-sandbox.md), CON-024, covers how it is held to the sandbox's own ports.
+The browser that does this walking executes the target's page scripts, on the host. [Chapter 02](02-the-sandbox.md), CON-024, covers how it is held to the sandbox's own ports. The list of origins it may reach is part of the baseline itself.
+
+`packages/core/src/fence.ts`, function `recordBaseline`:
+
+```ts
+export async function recordBaseline(
+  appUrl: string,
+  routes: readonly string[],
+  opts: BrowseOptions = {},
+): Promise<Baseline> {
+  const observations = await observeAll(appUrl, routes, opts);
+  return {
+    recordedAt: new Date().toISOString(),
+    routes: [...routes],
+    allowedOrigins: [...(opts.allowedOrigins ?? [])],
+    observations,
+    checks: observations.flatMap(checksFor),
+  };
+}
+```
+
+And the start of `verifyBaseline`, which takes no list of its own:
+
+```ts
+export async function verifyBaseline(appUrl: string, baseline: Baseline): Promise<FenceResult> {
+  // Same allow-list as the recording, or a blocked request would look like a regression (or hide one).
+  const opts: BrowseOptions = { allowedOrigins: baseline.allowedOrigins };
+```
+
+A comparison only means something if both walks ran under the same rules. Until commit `e07ec5c` the baseline was recorded with whatever list its caller passed and verified with `sandbox.hostOrigins`, so the two walks could differ ([chapter 08](08-bugs-and-known-gaps.md), BUG-013).
 
 ### 7.4 What goes wrong without it
 
@@ -436,7 +463,7 @@ Browsers are not perfectly repeatable. A slow response can make one walk look wo
 
 An absolute fence ("zero errors") rejects everything on a broken app. A fence with no memory accepts everything. The relative fence is the only one that works on the apps Unvibe exists for.
 
-## 9. The pipeline for one patch: cheat scan, diff guard, build, walk, commit (CON-042)
+## 9. The pipeline for one patch: ignored files, cheat scan, diff guard, build, walk, commit (CON-042)
 
 ### 9.1 The idea
 
@@ -450,9 +477,19 @@ Rebuilding an app in the sandbox takes seconds to minutes. Reading a diff takes 
 
 A patch is a `FencedPatch`: a pillar, a one-line summary, and an `apply(dir)` function that edits files under the worktree. The interface comment limits what `apply` may do: "Change files under `dir`. Nothing else: no commits, no installs."
 
-`applyFencedPatch(wt, sandbox, baseline, patch)` first requires a clean worktree and remembers the current commit as `pre`. Then, after calling `patch.apply`:
+`applyFencedPatch(wt, sandbox, baseline, patch)` first requires a clean worktree, remembers the current commit as `pre`, and remembers which files git already ignores. Then, after calling `patch.apply`:
 
 ```ts
+  // A file git ignores is invisible to the commit and is never copied into the sandbox, so it
+  // could not be verified. It is not allowed to stay.
+  outcome.ignoredFiles = (await ignoredFiles(wt)).filter((f) => !ignoredBefore.includes(f));
+  if (outcome.ignoredFiles.length > 0) return reject("ignored-files", false);
+
+  if (await isClean(wt)) {
+    outcome.durationMs = Date.now() - started;
+    return outcome;
+  }
+
   outcome.cheats = await scanForCheats(wt.dir, pre);
   if (outcome.cheats.length > 0) return reject("cheat", false);
 
@@ -467,9 +504,7 @@ A patch is a `FencedPatch`: a pillar, a one-line summary, and an `apply(dir)` fu
     return reject(deploy.stage === "build" ? "build" : "start", true);
   }
 
-  const fence = await verifyBaseline(sandbox.appUrl, baseline, {
-    allowedOrigins: sandbox.hostOrigins,
-  });
+  const fence = await verifyBaseline(sandbox.appUrl, baseline);
   if (!fence.ok) {
     outcome.regressions = fence.regressions;
     return reject("regression", true);
@@ -484,6 +519,7 @@ The result names the stage where the patch ended:
 
 | Stage | Meaning | Was the app rebuilt? |
 | --- | --- | --- |
+| `ignored-files` | The patch wrote a file that git ignores | No |
 | `no-change` | The patch changed no tracked or new file | No |
 | `cheat` | The no-cheat scan (INV-4) found an escape hatch | No |
 | `guard` | A visual patch touched logic (INV-3) | No |
@@ -491,6 +527,23 @@ The result names the stage where the patch ended:
 | `start` | The build passed but the app did not come up healthy | Yes |
 | `regression` | The app runs, but a baseline check no longer holds | Yes |
 | `accepted` | Everything held. The patch is now one commit | Yes |
+
+The first check needs a word of explanation. Every repository has a `.gitignore` file that tells git which files to pretend are not there: `.env.local`, `node_modules/`, build output such as `dist/`. `git status` does not list them and `git add` does not commit them. A patch that wrote one would therefore escape everything after it: the guards read changes through git, the commit leaves the file out, and the sandbox copies only files git knows about ([chapter 02](02-the-sandbox.md), CON-016). Nothing could check it, so it is refused, and the rollback's `git clean -fdx` removes it.
+
+`packages/core/src/worktree.ts`, function `ignoredFiles`:
+
+```ts
+export async function ignoredFiles(wt: FixWorktree): Promise<string[]> {
+  const out = await git(wt.dir, ["status", "--porcelain", "--ignored", "-z"]);
+  return out.stdout
+    .split("\0")
+    .filter((entry) => entry.startsWith("!! "))
+    .map((entry) => entry.slice(3))
+    .sort();
+}
+```
+
+`--ignored` asks git to list ignored files too, each marked with `!!`. Only files that were not already ignored before the patch count, so a worktree that has, say, a leftover build folder from an earlier step is not blamed on this patch. Until commit `e07ec5c` this check did not exist: a patch that wrote only ignored files came back as `no-change`, and the files stayed ([chapter 08](08-bugs-and-known-gaps.md), BUG-012).
 
 Both guards read the patch through `collectChanges` in `packages/core/src/changes.ts`. It compares the worktree with `pre` and returns whole files, before and after, for every changed path: modified, deleted, and brand new. Its comment explains one choice: "Renames are reported as a delete plus an add, so no guard can be dodged by moving a file." The guards themselves are [chapter 05](05-the-diff-guard-and-the-no-cheat-scan.md).
 
@@ -547,7 +600,7 @@ Measured on 2 December 2026, on the `ai-wrapper` fixture, for the patch that bre
 
 ### 10.4 What goes wrong without it
 
-The Gate A report describes what happened when the `git reset` in this path was skipped on purpose: 6 of the 7 tests in `T-FENCE-1` failed. One unreverted patch broke every test that came after it. That is the poisoning this section exists to prevent, and it is the evidence that the test would notice.
+The Gate A report describes what happened when the `git reset` in this path was skipped on purpose: 6 of the 7 tests `T-FENCE-1` had at the time failed. One unreverted patch broke every test that came after it. That is the poisoning this section exists to prevent, and it is the evidence that the test would notice.
 
 ## 11. How T-FENCE-1 proves it (CON-044)
 
@@ -557,7 +610,7 @@ To trust a safety net you throw things at it. `T-FENCE-1` throws breaking patche
 
 ### 11.2 Why it matters here
 
-The plan describes `T-FENCE-1` in one line: it "injects a breaking CSS/JS patch and verifies automatic rollback". The test in the repository does that and four more things.
+The plan describes `T-FENCE-1` in one line: it "injects a breaking CSS/JS patch and verifies automatic rollback". The test in the repository does that and five more things.
 
 ### 11.3 How this project does it
 
@@ -583,6 +636,7 @@ Same commit, no changed, new or ignored files, and the same tree (git's name for
 | rolls back a CSS-only patch that hides the page | `#root { display: none; }` added to the stylesheet | `regression` | The diff guard has no objection. The browser reports no content, no heading, no controls. The CSS line is gone afterwards |
 | refuses a 'visual' patch that edits the server, without building it | A CSS tweak plus a change to the password check in `server/index.js` | `guard` | One violation: `forbidden-file@server/index.js` |
 | accepts a harmless patch and commits it for its pillar | Remove the fixed width that clips the button label | `accepted` | A new commit exists, the worktree is clean, the branch passes `verifyFixBranch`, the app still passes the baseline |
+| refuses a patch that leaves files git ignores, and removes them | First `.env.local` and `dist/extra.js` alone, then `.env` next to a harmless CSS change | `ignored-files`, twice | The ignored paths are reported, both are gone afterwards, tree state unchanged. The harmless CSS change does not save the second patch |
 | treats a patch that changes nothing as nothing | An `apply` that does nothing | `no-change` | No rollback, tree state unchanged |
 
 The fourth row is the one to remember. A stylesheet change is always allowed by the diff guard ([chapter 05](05-the-diff-guard-and-the-no-cheat-scan.md)), because CSS cannot change logic. But CSS can make an app unusable. The diff guard and the fence are two different nets, and this patch falls through the first and lands in the second.
@@ -599,7 +653,7 @@ Until then, read "the fence held" as "every page still loads, shows its heading 
 
 > **The plan promises flows; the code walks pages.** The plan's step 2 is "auto-recording Playwright baseline tests on working flows". `recordBaseline` records route-level observations only. ADR 0003 records this under "Not yet".
 
-> **The plan's test is smaller than the real one.** The plan describes `T-FENCE-1` as one breaking CSS or JS patch. The test has seven cases, including two patches that are refused before any build.
+> **The plan's test is smaller than the real one.** The plan describes `T-FENCE-1` as one breaking CSS or JS patch. The test has eight cases, including three patches that are refused before any build.
 
 > **"Never force-pushed" became "cannot push".** INV-6 forbids force-pushing over `main`. The code has no push of any kind (section 5).
 
@@ -607,9 +661,7 @@ Until then, read "the fence held" as "every page still loads, shows its heading 
 
 > **A measurement, two wordings.** ADR 0003 says the git part of the rollback "measured under 50 ms on the fixture". The figure measured on 2 December 2026 was 22 ms.
 
-> **Read from the code, not covered by a test.** `applyFencedPatch` decides whether a patch changed anything with `isClean`, which runs `git status --porcelain`. That command does not list ignored files. A patch that writes only files matched by the target's `.gitignore` is therefore reported as `no-change`, and those files stay in the worktree until the next rollback's `git clean -fdx` removes them. No test exercises this.
-
-> **Read from the code, not covered by a test.** `applyFencedPatch` walks the app with `allowedOrigins: sandbox.hostOrigins`. `recordBaseline` defaults to the app's own origin only, so a caller who records the baseline with the default and whose pages call another sandbox service compares two walks made under different network rules. `T-FENCE-1` uses a fixture whose pages need no second origin.
+> **Fixed since the first draft.** This chapter first recorded two problems, read from the code and covered by no test: a patch that wrote only ignored files came back as `no-change` and left them behind, and the baseline could be recorded and verified under different allow-lists. Both were fixed in `e07ec5c`, and the first now has its own test in `T-FENCE-1` (section 11). [Chapter 08](08-bugs-and-known-gaps.md) tells both as bug stories, BUG-012 and BUG-013.
 
 ---
 
@@ -625,7 +677,7 @@ Until then, read "the fence held" as "every page still loads, shows its heading 
 | CON-039 | How `T-GIT-1` proves it: eight ways to break the promise | [Section 6](#6-how-t-git-1-proves-it-con-039) |
 | CON-040 | The baseline: what the fence records in a real browser, and what it leaves out | [Section 7](#7-the-baseline-what-the-fence-records-in-a-real-browser-con-040) |
 | CON-041 | Only what held is fenced; error checks are relative to the baseline | [Section 8](#8-only-what-held-is-fenced-and-why-checks-are-relative-con-041) |
-| CON-042 | The pipeline for one patch: cheat scan, diff guard, build, walk, commit | [Section 9](#9-the-pipeline-for-one-patch-cheat-scan-diff-guard-build-walk-commit-con-042) |
+| CON-042 | The pipeline for one patch: ignored files, cheat scan, diff guard, build, walk, commit | [Section 9](#9-the-pipeline-for-one-patch-ignored-files-cheat-scan-diff-guard-build-walk-commit-con-042) |
 | CON-043 | Rollback and restore: `git reset`, `git clean`, redeploy, and the 22 ms measurement | [Section 10](#10-rollback-and-restore-git-reset-clean-redeploy-and-the-22-ms-measurement-con-043) |
 | CON-044 | How `T-FENCE-1` proves it, and what the fence does not cover yet | [Section 11](#11-how-t-fence-1-proves-it-con-044) |
 
