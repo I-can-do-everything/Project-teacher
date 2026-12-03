@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the pipeline and the invariants INV-1 to INV-7) and [chapter 02](02-geohash-and-distance.md) (precision-4 cells, covering a circle with cells, distance).
 
-Checked against commit `1f9b81d` of the code repository. Every number about a feed comes from the saved responses in `tests/fixtures/`, from `docs/API_NOTES.md` (dated 2026-12-02) or from running the code on those fixtures at that commit. Nothing has been deployed, so no feed has yet been polled from AWS.
+Checked against commit `047aa1a` of the code repository. Every number about a feed comes from the saved responses in `tests/fixtures/`, from `docs/API_NOTES.md` (dated 2026-12-02) or from running the code on those fixtures at that commit. Nothing has been deployed, so no feed has yet been polled from AWS.
 
 ---
 
@@ -181,11 +181,14 @@ QUAKE_TIERS: tuple[tuple[float, Severity], ...] = (
     (4.5, Severity.ADVISORY),
 )
 QUAKE_MIN_RADIUS_KM = 30.0
+```
 
-
+```python
 def quake_radius_km(magnitude: float) -> float:
-    """Impact radius from the plan: R = max(30, 10^(0.43 M - 1.2)) km."""
-    return float(max(QUAKE_MIN_RADIUS_KM, 10.0 ** (0.43 * magnitude - 1.2)))
+    """Impact radius from the plan: R = max(30, 10^(0.43 M - 1.2)) km, capped
+    at the largest radius an event may have."""
+    radius = max(QUAKE_MIN_RADIUS_KM, 10.0 ** (0.43 * min(magnitude, 12.0) - 1.2))
+    return float(min(QUAKE_MAX_RADIUS_KM, radius))
 ```
 
 The tiers are read top down by `tier_for`: the first threshold the value reaches wins. Below 4.5 there is no tier and so no event (the query fetches from 4.0 because that is the plan's parameter; of the 59 features in the fixture, 27 are 4.5 or more and become events). Earthquakes have no emergency tier. The formula, computed with the function above:
@@ -199,16 +202,20 @@ The tiers are read top down by `tier_for`: the first threshold the value reaches
 | 6.6 | 43.5 km | 43.5 km | warning |
 | 7.0 | 64.6 km | 64.6 km | warning |
 | 7.7 | 129.1 km | 129.1 km | warning |
+| 9.5 | 767.4 km | 767.4 km | warning |
+| 9.9 | 1,140.2 km | 1,000 km (the cap) | warning |
 
 The formula only rises above the floor at magnitude 6.23, so every earthquake from 4.5 to 6.2 has the same 30 km circle.
 
-Take the Gate B earthquake: `us7000j2b9`, "M 6.0 - 44 km S of Jurm, Afghanistan", 5 January 2023, 203 km deep. The formula gives 24 km, so the radius is the floor, and the title itself says the nearest town is 44 km away. `test_usgs_hindu_kush_m6_is_a_watch_with_the_minimum_radius` asserts `quake.radius_km == 30.0`, and the drill in `tests/integration/test_gate_b_drill.py` places test subscribers in Jurm, Chitral and Peshawar and asserts that none receives anything. D-11 puts those towns at 44, 130 and 300 km and notes that such quakes are felt in Chitral and Peshawar. The formula also ignores depth, although depth is in the data and is shown in the alert.
+At the other end there is a cap, `QUAKE_MAX_RADIUS_KM = 1000.0`. The event model refuses a radius above 1,000 km (section 1), and the formula passes that at about magnitude 9.8. The comment in `config.py` gives the reason for the cap: without it "a wrong magnitude in the feed, or the largest quake in history, would be rejected as malformed instead of alerting." The `min(magnitude, 12.0)` inside the power keeps an absurd magnitude from overflowing the calculation. `test_the_quake_radius_never_exceeds_what_an_event_may_carry` in `tests/unit/test_geo.py` pins 767.36 km for magnitude 9.5 and exactly 1,000 km for 9.9 and for 50. The first version of the function had no cap; that is BUG-014 in [chapter 08](08-bugs-and-known-gaps.md).
+
+Take the Gate B earthquake: `us7000j2b9`, "M 6.0 - 44 km S of Jurm, Afghanistan", 5 January 2023, 203 km deep. The formula gives 24 km, so the radius is the floor, and the title itself says the nearest town is 44 km away. `test_usgs_hindu_kush_m6_is_a_watch_with_the_minimum_radius` asserts `quake.radius_km == 30.0`, and the drill in `tests/integration/test_gate_b_drill.py` places test subscribers in Jurm, Chitral and Peshawar and asserts that none receives anything. D-11 puts those towns at 44, 116 and 282 km and notes that such quakes are felt in Chitral and Peshawar. The formula also ignores depth, although depth is in the data and is shown in the alert.
 
 This is not a bug in the code. The code implements the plan's formula in one function, and a test pins the consequence so that it cannot be forgotten. Whether the alert should reach the people who feel the quake is a product decision waiting for the owner.
 
 ### 4.4 What goes wrong without it
 
-Without tiers, a revision from 5.4 to 6.3 has no way to count as "worse". Without the floor, a magnitude 4.5 would alert a circle of 5.4 km, smaller than one precision-4 cell. With the formula as it stands, the failure is the opposite one and it is real: a deep magnitude 6.0 felt across two countries alerts nobody, because nobody lives within 30 km of a point 203 km below the Hindu Kush.
+Without tiers, a revision from 5.4 to 6.3 has no way to count as "worse". Without the floor, a magnitude 4.5 would alert a circle of 5.4 km, smaller than one precision-4 cell. Without the cap, a magnitude typed wrongly at the source as 9.9 would raise a validation error and be thrown away as a malformed item, which is the wrong reaction to what looks like the largest earthquake ever recorded. With the formula as it stands, the failure is the opposite one and it is real: a deep magnitude 6.0 felt across two countries alerts nobody, because nobody lives within 30 km of a point 203 km below the Hindu Kush.
 
 ## 5. GDACS: a file, a conditional request and a circle (CON-044)
 
@@ -569,7 +576,7 @@ Five weeks of flood, polled twice a day, produced two messages. This replaced an
 
 ### 11.4 What goes wrong without it
 
-`test_one_city_costs_one_weather_and_one_flood_request` counts requests to the flood host: 3 in a new cell's first cycle (search, history, forecast), exactly 1 in every later cycle. `test_new_cells_are_profiled_a_few_per_cycle` subscribes people in 8 new cells: 3 are profiled after one poll, all 8 after three more. Unrationed, 8 new cells in one run would cost about 1,190 calls inside a minute, double the per-minute cap. With a per-day identity the 2010 replay would have alerted on each of the 33 days from 19 July to 20 August. With episodes, `test_gate_b_2010_indus_flood_escalates_tier_by_tier` asserts the complete list of what a Sukkur subscriber received:
+`test_one_city_costs_one_weather_and_one_flood_request` counts requests to the flood host: 3 in a new cell's first cycle (search, history, forecast), exactly 1 in every later cycle. D-08 says so too: the plan's "exactly 1 weather + 1 flood request" holds from a cell's second cycle on. `test_new_cells_are_profiled_a_few_per_cycle` subscribes people in 8 new cells: 3 are profiled after one poll, all 8 after three more. Unrationed, 8 new cells in one run would cost about 1,190 calls inside a minute, double the per-minute cap. With a per-day identity the 2010 replay would have alerted on each of the 33 days from 19 July to 20 August. With episodes, `test_gate_b_2010_indus_flood_escalates_tier_by_tier` asserts the complete list of what a Sukkur subscriber received:
 
 ```python
     assert alerts == [("2010-07-19", "ADVISORY"), ("2010-07-25", "EMERGENCY")]

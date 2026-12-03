@@ -13,7 +13,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md), [chapter 02](02-geohash-and-distance.md) (cells) and [chapter 04](04-the-pipeline-and-the-ledger.md) (the subscriber records and the delivery ledger).
 
-Checked against commit `1f9b81d` of the code repository. Nothing in this chapter has run against Telegram or AWS: no message has been sent to Telegram and nothing is deployed. Every behaviour described here is the behaviour of the code under its tests, against a fake Telegram and a mock of AWS.
+Checked against commit `047aa1a` of the code repository. Nothing in this chapter has run against Telegram or AWS: no message has been sent to Telegram and nothing is deployed. Every behaviour described here is the behaviour of the code under its tests, against a fake Telegram and a mock of AWS.
 
 ---
 
@@ -441,7 +441,7 @@ The whole page is `web/index.html`, `web/styles.css`, `web/lib.js`, `web/app.js`
     shape.bindTooltip(label);
 ```
 
-Leaflet's `bindTooltip` accepts either a string or an element, and it parses a string as HTML. So the code builds an element, sets its text, and passes the element. That is half of BUG-007 in [chapter 08](08-bugs-and-known-gaps.md). Links get a separate check, because a link's danger is in its address and not in its text: a source link is made clickable only if `/^https:\/\//.test(hazard.url)`, since an address beginning `javascript:` would run script when clicked.
+Leaflet's `bindTooltip` accepts either a string or an element, and it parses a string as HTML. So the code builds an element, sets its text, and passes the element. That is BUG-007 in [chapter 08](08-bugs-and-known-gaps.md). Links get a separate check, because a link's danger is in its address and not in its text: a source link is made clickable only if `/^https:\/\//.test(hazard.url)`, since an address beginning `javascript:` would run script when clicked.
 
 The policy is one constant in `infra/stack.py`, attached to every response by CloudFront:
 
@@ -472,7 +472,7 @@ The policy contains neither `unsafe-inline` nor `unsafe-eval`, the two words tha
 
 `tests/unit/test_web.py`, test `test_feed_text_is_never_written_as_html`, reads `app.js` as text and fails if `innerHTML`, `insertAdjacentHTML` or `document.write` appears anywhere in it, and requires the tooltip line above to be present. It is a blunt test (it searches the source, it does not run a browser) and it is enough to stop the mistake coming back in a later edit.
 
-A policy and a page can also disagree, and then the page breaks in the browser while every server test passes. `test_the_page_loads_nothing_the_content_security_policy_forbids` reads `index.html` and checks there is no inline script, no `<style>`, no `style=` attribute and no `on...=` attribute; that the scripts and stylesheets are exactly the five local files; and that every outside host `app.js` talks to is named in the policy. The local dev server (`scripts/dev_server.py`, [chapter 07](07-tech-stack-and-working-rules.md)) sends the same policy, "so a CSP mistake shows up here and not after a deploy". The other half of BUG-007 is a mistake of this kind: Leaflet's default map credit carries an inline style, which the policy refuses, so `app.js` replaces the credit with its own. The policy as CloudFront will send it has not been seen in a browser, because nothing is deployed.
+A policy and a page can also disagree, and then the page breaks in the browser while every server test passes. `test_the_page_loads_nothing_the_content_security_policy_forbids` reads `index.html` and checks there is no inline script, no `<style>`, no `style=` attribute and no `on...=` attribute; that the scripts and stylesheets are exactly the five local files; and that every outside host `app.js` talks to is named in the policy. The local dev server (`scripts/dev_server.py`, [chapter 07](07-tech-stack-and-working-rules.md)) sends the same policy, "so a CSP mistake shows up here and not after a deploy". The policy as CloudFront will send it has not been seen in a browser, because nothing is deployed.
 
 ## 10. Right-to-left text and the bdi element (CON-109)
 

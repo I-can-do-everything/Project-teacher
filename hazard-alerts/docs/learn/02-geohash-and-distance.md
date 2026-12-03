@@ -8,12 +8,12 @@ What you will learn:
 - Why subscribers are filed under their cell, and how an event's area becomes a list of cells
 - Why the cover must never miss a cell (no false negatives), and what the exact distance from a point to a cell costs to get right
 - How the antimeridian, the poles, polygons and holes are handled
-- Why privacy rounding widens every circle by 0.8 km
+- Why privacy rounding widens every circle by 0.8 km and every polygon by 0.005 degrees
 - What a property-based test is, and the boundary bug one of them found
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the journey of one event, and INV-3, INV-4 and INV-7).
 
-Checked against commit `1f9b81d` of the code repository. Every worked number in this chapter was computed with the project's own functions at that commit.
+Checked against commit `047aa1a` of the code repository. Every worked number in this chapter was computed with the project's own functions at that commit. Writing this chapter found several defects in the code, and `047aa1a` is the commit that fixed them. Section 11 tells the one that mattered.
 
 ---
 
@@ -134,14 +134,14 @@ It is the hand calculation line for line. The one addition is `min(1.0, a)`. For
 `tests/unit/test_geo.py`, function `test_haversine_known_distances`, pins three values:
 
 ```python
-    assert haversine_km(24.86, 67.01, 33.69, 73.05) == pytest.approx(1143.6, abs=1.0)
+    assert haversine_km(24.86, 67.01, 33.69, 73.05) == pytest.approx(1142.74, abs=0.01)
     assert haversine_km(0.0, 0.0, 0.0, 90.0) == pytest.approx(
         math.pi * EARTH_RADIUS_KM / 2, rel=1e-9
     )
     assert haversine_km(10.0, 20.0, 10.0, 20.0) == 0.0
 ```
 
-The function returns 1142.74 km for the first pair, the number worked above. The test asks for 1143.6 give or take 1 km, so it passes with 0.14 km to spare. The reference value in the test is not the function's own result.
+The first line is the hand calculation above: 1142.74 km, to within 10 metres. Until commit `047aa1a` that line read `pytest.approx(1143.6, abs=1.0)`: a reference value 0.86 km away from what the function returns, with a tolerance wide enough to hide the difference. Working the distance by hand for this chapter showed it, and the test now pins the function's real result.
 
 ### 2.4 What goes wrong without it
 
@@ -357,9 +357,11 @@ When an event arrives, the matcher intersects the event's cells with the active 
         if self.cells is not None:
             return frozenset(self.cells)
         if self.polygon is not None:
-            return geohash.cells_covering_geometry(self.polygon)
+            return geohash.cells_covering_geometry(self.polygon, ROUNDING_MARGIN_DEG)
         return geohash.cells_covering_circle(self.lat, self.lon, self.radius_km + ROUNDING_SLACK_KM)
 ```
+
+`ROUNDING_MARGIN_DEG` and `ROUNDING_SLACK_KM` make each area a little larger than the feed said. Section 11 explains why.
 
 ### 5.4 What goes wrong without it
 
@@ -431,7 +433,16 @@ The exact test:
 
 A cell is in the cover if the minimum distance from the centre to the cell's rectangle is at most the radius. That function is section 7. The docstring's claim, "the cover has no false negatives and almost no spare cells", rests on it being exact.
 
-There is a size limit. `MAX_COVER_CELLS = 50_000`, and a larger cover raises `CoverTooLargeError`, on the reasoning that such a cover "means a corrupt radius or polygon, not a real event".
+There is a size limit. `MAX_COVER_CELLS = 50_000`, and a larger cover raises `CoverTooLargeError`, on the reasoning that such a cover "means a corrupt radius or polygon, not a real event". The comment above the constant gives the scale: the largest circle the event record allows, 1,000 km, "needs about 4,300 cells at the equator and about 8,500 at 60 degrees north". The function returns 4,276 and 8,514. The same circle needs more cells further north because the cells are narrower there.
+
+The 1,000 km ceiling is on the event record (`radius_km` in `NormalizedHazardEvent` may not exceed it), and the earthquake formula of chapter 01 is capped to match. `src/hazards/common/config.py`, function `quake_radius_km`:
+
+```python
+    radius = max(QUAKE_MIN_RADIUS_KM, 10.0 ** (0.43 * min(magnitude, 12.0) - 1.2))
+    return float(min(QUAKE_MAX_RADIUS_KM, radius))
+```
+
+Uncapped, the formula passes 1,000 km at about magnitude 9.8. Before commit `047aa1a` there was no cap, so an earthquake that large, or a wrong magnitude in the feed, would have produced a radius the record refuses, and the event would have been rejected as malformed and alerted nobody. `test_the_quake_radius_never_exceeds_what_an_event_may_carry` in `tests/unit/test_geo.py` pins 767.36 km for magnitude 9.5 and exactly 1,000 km for 9.9.
 
 Two property tests guard the function (section 12 explains the kind). `test_circle_cover_has_no_false_negatives` picks a random centre, a radius up to 800 km and a random point inside the circle, and checks the point's cell is in the cover. `test_circle_cover_is_tight` checks the other direction: every covered cell is within the radius. `test_circle_cover_sizes_are_plausible` pins examples: radius 0 at Karachi gives exactly `{"tkrt"}`, and 300 km around (36.47, 70.75) gives between 400 and 620 cells. The function returns 510.
 
@@ -583,7 +594,7 @@ The exact test of section 7 then decides cell by cell, as everywhere else.
 
 Polygons are different: the polygon cover does not wrap. Its docstring says "Polygons that cross the antimeridian must be split at 180 degrees first, as RFC 7946 section 3.1.9 requires", and a position outside -180 to 180 is refused (`test_geometry_rejects_malformed_input` feeds it a longitude of 200).
 
-One limit of the tests, stated plainly: the random tests draw latitudes from -89.9 to 89.9. The exact poles are checked by fixed examples for `encode` only (`test_poles_and_antimeridian_have_cells`).
+The exact poles are tested too. The random tests draw latitudes from -90 to 90, both ends included, and `test_circles_at_the_exact_poles_are_covered` puts a 30 km circle on each pole and checks that it contains the cell of the pole at longitude 0, the cell of the pole at longitude 180, and the cell of a point about 15 km from the pole at longitude -123.4. Each of those covers has 2,048 cells: the two rows nearest the pole, all the way round. (Until commit `047aa1a` the random latitudes stopped at 89.9 on each side and no circle was tested on a pole itself. That gap was noticed while this section was being written.)
 
 ### 8.4 What goes wrong without it
 
@@ -617,24 +628,36 @@ Holes are ignored when covering. A cell that lies wholly in a hole ends up in th
         outer = polygon[0]
         lons = [pos[0] for pos in outer]
         lats = [pos[1] for pos in outer]
-        col_lo = max(0, _col_of_lon(min(lons)) - 1)
-        col_hi = min(_GH4_LON_CELLS - 1, _col_of_lon(max(lons)) + 1)
-        row_lo = max(0, _row_of_lat(min(lats)) - 1)
-        row_hi = min(_GH4_LAT_CELLS - 1, _row_of_lat(max(lats)) + 1)
+        col_lo = max(0, _col_of_lon(min(lons) - margin_deg) - 1)
+        col_hi = min(_GH4_LON_CELLS - 1, _col_of_lon(max(lons) + margin_deg) + 1)
+        row_lo = max(0, _row_of_lat(min(lats) - margin_deg) - 1)
+        row_hi = min(_GH4_LAT_CELLS - 1, _row_of_lat(max(lats) + margin_deg) + 1)
 ```
 
-`polygon[0]` is the outline, so the holes are never looked at. The candidates are the cells of the outline's bounding box plus one spare on every side. Each candidate is then tested by `_ring_touches_box`, whose comments name the three tests:
+`polygon[0]` is the outline, so the holes are never looked at. The candidates are the cells of the outline's bounding box plus one spare on every side. `margin_deg` is an optional extra width, 0 unless the caller asks for one. Section 11 says who asks and why. For now read it as 0.
+
+Each candidate is then tested by `_ring_touches_box`. The three tests of 9.1 are spread over two functions, and the comments name them. Test 2 is in `_ring_touches_box` itself:
+
+```python
+    """The ring's area and the box share at least one point."""
+    corners = [(lon_min, lat_min), (lon_max, lat_min), (lon_max, lat_max), (lon_min, lat_max)]
+    # A corner of the box inside the ring.
+    if any(_point_in_ring(cx, cy, ring) for cx, cy in corners):
+        return True
+    return _ring_boundary_crosses_box(ring, lat_min, lat_max, lon_min, lon_max)
+```
+
+Tests 1 and 3 are in `_ring_boundary_crosses_box`, whose docstring is "The ring's outline (not its inside) has a point in the box":
 
 ```python
     # A vertex of the ring inside the box.
     for pos in ring:
         if lon_min <= pos[0] <= lon_max and lat_min <= pos[1] <= lat_max:
             return True
-    # A corner of the box inside the ring.
-    if any(_point_in_ring(cx, cy, ring) for cx, cy in corners):
-        return True
     # An edge of the ring crossing an edge of the box.
 ```
+
+The split has a reason: tests 1 and 3 are about the outline alone, and section 11 needs that question on its own.
 
 The geometry here is flat: positions are treated as points on a plane with longitude as x and latitude as y, and edges as straight lines. That is how GeoJSON defines a polygon's edges, so it is the correct reading and not an approximation.
 
@@ -667,7 +690,7 @@ The precise test honours holes and the cover does not. The cover answers "who mi
 
 ### 10.2 Why it matters here
 
-For an event with a polygon, this is the test that decides whether a subscriber gets a message. `affects` in `src/hazards/common/models.py` calls it with the subscriber's stored coordinates.
+For an event with a polygon, this is the test underneath the decision whether a subscriber gets a message. `affects` in `src/hazards/common/models.py` calls `geometry_near_point`, which applies this test to the subscriber's stored point and to the corners of a small box around it. The box is section 11. The test itself is this section.
 
 ### 10.3 How this project does it
 
@@ -719,15 +742,17 @@ So the stored point can be up to 0.786 km from the true one (less away from the 
 
 Now the conflict. A person truly inside a 30 km circle can be stored outside it. A real case from the earthquake of chapter 01, epicentre (36.4738, 70.7455): a subscriber at (36.254988, 70.554942) is 29.72 km away. Their stored position is (36.25, 70.55), which is 30.43 km away. Measured from the stored position, they are outside.
 
-The fix is to widen every circle by a slack at least as large as the worst rounding error. Then rounding can add someone at the very edge. It can never remove someone.
+The fix is to widen every area by an allowance at least as large as the worst rounding error. Then rounding can add someone at the very edge. It can never remove someone.
+
+The same conflict exists for a polygon. Take a rectangle whose east edge is at longitude 70.007. A subscriber at (26.0, 70.006) is inside it. Their stored position is (26.0, 70.01), which is outside, by 0.003 degrees (about 300 metres there).
 
 ### 11.2 Why it matters here
 
-Two invariants meet here. INV-7 (privacy) changes the data, and the purpose of the system (alert the people inside the area) must survive the change. The system chooses to err outward: a person up to 0.8 km outside the nominal circle may get an alert.
+Two invariants meet here. INV-7 (privacy) changes the data, and the purpose of the system (alert the people inside the area) must survive the change. The system chooses to err outward: a person up to 0.8 km outside the nominal circle, or up to 0.005 degrees outside a polygon, may get an alert.
 
 ### 11.3 How this project does it
 
-`src/hazards/common/models.py`:
+There are two allowances, one for each kind of area. `src/hazards/common/models.py`:
 
 ```python
 # Stored coordinates are rounded to 0.01 degrees for privacy (INV-7), which
@@ -735,9 +760,12 @@ Two invariants meet here. INV-7 (privacy) changes the data, and the purpose of t
 # equator). Every circle is widened by this much, so rounding can add an alert
 # at the very edge of a circle but never remove one.
 ROUNDING_SLACK_KM = 0.8
+# The same allowance for polygons, in degrees: half a rounding step on each
+# axis. The place a subscriber really chose is within this of the stored one.
+ROUNDING_MARGIN_DEG = 0.005
 ```
 
-The slack is applied in both stages, and it has to be. In the cover (`affected_cells`, quoted in section 5) the circle is covered at `self.radius_km + ROUNDING_SLACK_KM`. In the precise test:
+**Circles.** The slack is applied in both stages, and it has to be. In the cover (`affected_cells`, quoted in section 5) the circle is covered at `self.radius_km + ROUNDING_SLACK_KM`. In the precise test, the last line of `affects`:
 
 ```python
         return self.distance_km(lat, lon) <= self.radius_km + ROUNDING_SLACK_KM
@@ -745,7 +773,7 @@ The slack is applied in both stages, and it has to be. In the cover (`affected_c
 
 If only the precise test were widened, a subscriber stored 30.4 km away could sit in a cell the 30 km cover never listed, and the precise test would never be run on them. For the chapter 01 earthquake the cover has 11 cells at 30 km and 13 at 30.8 km.
 
-The size of the slack is itself tested. `tests/invariants/test_privacy.py`, function `test_t_priv_1_rounding_keeps_two_decimals_and_moves_less_than_800_m`, takes random coordinates, rounds them, and ends with:
+The size of the slack is itself tested, and so is the claim that rounding moves a coordinate by at most 0.005 degrees, which the polygon margin relies on. `tests/invariants/test_privacy.py`, function `test_t_priv_1_rounding_keeps_two_decimals_and_moves_less_than_800_m`, takes random coordinates, rounds them, and ends with:
 
 ```python
     # The matcher widens every circle by this slack, so rounding can never
@@ -753,11 +781,63 @@ The size of the slack is itself tested. `tests/invariants/test_privacy.py`, func
     assert haversine_km(lat, lon, lat_r, lon_r) <= ROUNDING_SLACK_KM
 ```
 
-Two limits, both visible in the code. The slack is for circles. The polygon branch of `affects` tests the stored point against the polygon with no widening, so the guarantee does not extend to polygons. No feed sends a polygon today (section 9), so this has no effect yet, and it should be settled before one does. And for events that list cells (weather and river floods), a subscriber is in the cell of their rounded position, which for someone within 0.005 degrees of a cell edge can be the neighbouring cell.
+**Polygons.** A circle is measured in kilometres, so its allowance is a distance. A polygon is drawn in degrees (section 9), and rounding is done in degrees, so here the allowance can be exact. The place the subscriber really chose lies somewhere in a square around the stored point, 0.005 degrees to each side. The question becomes: does any part of that square lie inside the polygon? `affects` asks it:
+
+```python
+        if self.polygon is not None:
+            return geohash.geometry_near_point(lat, lon, self.polygon, ROUNDING_MARGIN_DEG)
+```
+
+`src/hazards/common/geohash.py`, function `geometry_near_point`:
+
+```python
+    lat_min, lat_max = lat - margin_deg, lat + margin_deg
+    lon_min, lon_max = lon - margin_deg, lon + margin_deg
+    if point_in_geometry(lat, lon, geometry):
+        return True
+    if any(
+        point_in_geometry(corner_lat, corner_lon, geometry)
+        for corner_lat in (max(-90.0, lat_min), min(90.0, lat_max))
+        for corner_lon in (max(-180.0, lon_min), min(180.0, lon_max))
+    ):
+        return True
+    return any(
+        _ring_boundary_crosses_box(ring, lat_min, lat_max, lon_min, lon_max)
+        for polygon in _polygons_of(geometry)
+        for ring in polygon
+    )
+```
+
+Three checks. Is the stored point itself in the polygon (the test of section 10, holes honoured)? Is any corner of the square? Does the outline of any ring, the outer one or a hole, pass through the square? The third check is why `_ring_boundary_crosses_box` was split out in section 9. Together they are complete: if no outline passes through the square, the square is all on one side of every outline, so its centre speaks for the whole of it. If an outline does pass through, the square contains points of the outline, and an outline belongs to the polygon (section 10). The docstring puts the intent in one line: "the subscriber may be inside it, and may is enough to alert". It also keeps the hole rule: "a box wholly inside a hole is outside".
+
+For the rectangle of 11.1: the stored point (26.0, 70.01) fails the plain test and passes this one, because the edge at 70.007 runs through its square. A point stored at (26.0, 70.02) fails both.
+
+The cover is widened to match, for the same reason as with circles. `affected_cells` calls `cells_covering_geometry(self.polygon, ROUNDING_MARGIN_DEG)`, and inside it each cell's rectangle is grown by the margin on every side before it is tested against the outline:
+
+```python
+                if _ring_touches_box(
+                    outer,
+                    lat_min - margin_deg,
+                    lat_max + margin_deg,
+                    lon_min - margin_deg,
+                    lon_max + margin_deg,
+                ):
+                    cover.add(_cell_name(col, row))
+```
+
+A cell that the polygon stops 0.003 degrees short of is now in the cover, so a subscriber stored there is read and tested.
+
+Two tests in `tests/unit/test_geo.py` hold the polygon allowance. `test_a_subscriber_inside_a_polygon_is_still_matched_after_rounding` is a property test (section 12): a random triangle, a random true position inside it, the position rounded as the database would round it, and then both stages must still say yes: the stored point's cell is in `affected_cells()`, and `affects` is true. `test_the_rounding_margin_does_not_reach_into_a_hole_or_far_outside` checks the allowance is no wider than intended, on the square with the hole from section 10: 0.004 degrees outside the edge is near, 0.006 is not; the middle of the hole is not; 0.004 degrees inside the hole's rim is near, 0.006 is not.
+
+**How this was found.** At commit `1f9b81d` only circles had an allowance. The polygon branch of `affects` called `point_in_geometry` on the stored point and nothing else, and the polygon cover had no margin. The subscriber of 11.1 at (26.0, 70.006) would have been missed. Nobody had noticed, because no feed sends a polygon yet (section 9) and the existing tests used exact positions. It was noticed while this section was being written, when the claim that rounding never removes an alert was checked against each of the three branches of `affects`. Commit `047aa1a` added the margin and the two tests. It is BUG-013 in [chapter 08](08-bugs-and-known-gaps.md).
+
+**The third kind of area has no allowance, on purpose.** For events that list cells (weather and river floods), `affects` is `cell in self.cells`, and a subscriber's cell is the cell of their rounded position (section 5). Someone within 0.005 degrees of a cell edge can therefore be filed under the neighbouring cell, and will get that cell's heat, rain and flood alerts and not those of the cell their true position is in. This is unchanged in `047aa1a` and accepted. The reasoning: a weather or flood alert is a statement about a whole cell of some 39 by 20 km, made from a forecast at one point in it, so half a kilometre either side of a cell edge neither cell's forecast is the better one. And nobody is left without a cell: the subscriber is always filed under exactly one, and a cell with a subscriber is always polled.
 
 ### 11.4 What goes wrong without it
 
 The subscriber in 11.1 gets no earthquake alert, and the cause is a privacy feature they were never told could cost them one. With the slack, they are tested at 30.43 km against a limit of 30.8 km and are alerted. The Gate B replay places its test subscribers at 29 km (must be alerted) and 33 km (must not), on either side of the widened limit.
+
+The polygon case shows how such a gap survives. The comment above `ROUNDING_SLACK_KM` was accurate: it promised this for circles, and circles were the only shape any feed sent. The polygon code was written for later and tested for geometry, and nobody had asked the rounding question of it. What closes the gap for good is the property test, which states the rule (inside before rounding means matched after rounding) and runs it through the same two functions the matcher calls.
 
 ## 12. Property-based testing with hypothesis (CON-031)
 
@@ -796,7 +876,7 @@ def test_circle_cover_has_no_false_negatives(
 
 The polygon version, `test_polygon_cover_has_no_false_negatives`, builds a random triangle, picks a random point inside it, and makes the same assertion.
 
-How many inputs: `tests/conftest.py` sets `max_examples=200` for every property test. `tests/unit/test_geo.py` has eight of them.
+How many inputs: `tests/conftest.py` sets `max_examples=200` for every property test. `tests/unit/test_geo.py` has nine of them, and their latitudes run from -90 to 90, the poles included.
 
 One honest word on "prove". Two hundred random inputs per run are strong evidence and are not a mathematical proof. The argument that the cover is right is the reasoning in section 7. The property tests are what checks that the code matches the reasoning.
 
@@ -888,7 +968,7 @@ With the formula, the cover and the encoder disagree at cell boundaries, in the 
 | CON-027 | The antimeridian and the poles | [Section 8](#8-the-antimeridian-and-the-poles-con-027) |
 | CON-028 | Covering a GeoJSON polygon, ignoring holes | [Section 9](#9-covering-a-polygon-con-028) |
 | CON-029 | Point in polygon by the even-odd rule, honouring holes | [Section 10](#10-point-in-polygon-and-why-holes-count-here-con-029) |
-| CON-030 | The 0.8 km rounding slack | [Section 11](#11-the-rounding-slack-privacy-must-never-remove-an-alert-con-030) |
+| CON-030 | The rounding allowance: 0.8 km for circles, 0.005 degrees for polygons | [Section 11](#11-the-rounding-slack-privacy-must-never-remove-an-alert-con-030) |
 | CON-031 | Property-based testing with hypothesis | [Section 12](#12-property-based-testing-with-hypothesis-con-031) |
 | CON-032 | One method for the cell index (the boundary bug, BUG-001) | [Section 13](#13-the-boundary-bug-one-way-to-find-a-cell-con-032) |
 
@@ -899,7 +979,7 @@ With the formula, the cover and the encoder disagree at cell boundaries, in the 
 3. A cover function returns 40 cells where 25 would do. Another returns 24 where 25 are needed. Which one may ship, and what does each mistake cost?
 4. You are west of a cell, at a latitude inside its latitude range. Is the nearest point of the cell at your own latitude? Which way is it from there, and what does getting this wrong do to a cover?
 5. The polygon cover ignores holes and the point-in-polygon test honours them. Explain why both choices are right.
-6. `ROUNDING_SLACK_KM` is added in `affected_cells` and again in `affects`. What breaks if it is added only in `affects`?
+6. The rounding allowance (`ROUNDING_SLACK_KM` for a circle, `ROUNDING_MARGIN_DEG` for a polygon) is applied in `affected_cells` and again in `affects`. What breaks if it is applied only in `affects`? And which kind of event has no allowance at all?
 7. Why does `floor((lon + 180) / 0.3515625)` give a different column from the encoder for a longitude of -3.36e-129, and what is the general rule the fix follows?
 8. A property test passes 200 random examples. What has been shown, and what has not?
 
@@ -910,8 +990,8 @@ With the formula, the cover and the encoder disagree at cell boundaries, in the 
 2. About 55.6 km. A degree of longitude is 111.195 km times the cosine of the latitude, and cos(60) is 0.5, because the lines of longitude converge towards the poles (CON-020).
 3. The one with 40. Fifteen spare cells cost fifteen small queries whose subscribers the precise test then rejects. One missing cell means the people in it are never tested and get no alert. That is the no false negatives rule in the module docstring of `src/hazards/common/geohash.py` (CON-025).
 4. No. The nearest point of the cell's west edge is the foot of the perpendicular to that meridian, at `tan(foot_lat) = tan(lat) / cos(dlam)`, which is nearer the pole than you are (or the edge's poleward corner if the foot is beyond it). Clamping to your own latitude overstates the distance, and an overstated distance drops cells from a cover. `min_distance_to_box_km` and `_distance_to_meridian_segment_km` in `src/hazards/common/haversine.py` (CON-026).
-5. The cover answers "which cells might hold an affected subscriber", where an extra cell is harmless and a missing one is not, so the simplest safe answer is the outline alone (`cells_covering_geometry` reads only `polygon[0]`). The precise test answers "is this person affected", where a person inside a hole is not, so `point_in_geometry` excludes points strictly inside a hole (CON-028, CON-029).
-6. A subscriber whose rounded position is, say, 30.4 km from the centre of a 30 km circle can lie in a cell that the 30 km cover does not include. That cell is never queried, so the widened precise test never runs on them. For the Hindu Kush earthquake the cover grows from 11 to 13 cells with the slack (CON-030, `affected_cells` and `affects` in `src/hazards/common/models.py`).
+5. The cover answers "which cells might hold an affected subscriber", where an extra cell is harmless and a missing one is not, so the simplest safe answer is the outline alone (`cells_covering_geometry` reads only `polygon[0]`). The precise test answers "is this person affected", where a person inside a hole is not, so `point_in_geometry` excludes points strictly inside a hole, and `geometry_near_point`, which `affects` calls, keeps that rule for the rounding box (CON-028, CON-029).
+6. A subscriber whose rounded position is, say, 30.4 km from the centre of a 30 km circle can lie in a cell that the 30 km cover does not include. That cell is never queried, so the widened precise test never runs on them. For the Hindu Kush earthquake the cover grows from 11 to 13 cells with the slack. The same holds for a polygon: a subscriber stored up to 0.005 degrees outside it can be in a cell the polygon does not touch, which is why `cells_covering_geometry` takes the margin too. Events that list cells (weather and river floods) have no allowance: the subscriber is matched by the cell of their rounded position, and that is accepted (CON-030, `affected_cells` and `affects` in `src/hazards/common/models.py`).
 7. The addition `lon + 180` loses the tiny negative part, because a floating-point number keeps about 16 significant digits, so the formula sees exactly 180 and answers column 512. The encoder's first comparison, `lon >= 0.0`, is false for any negative number however small, so it answers column 511. The fix, `_bisect_index` in `src/hazards/common/geohash.py`, computes the index by the same ten halvings as `encode`: one question, one method (CON-032, BUG-001).
 8. It has been shown that the property held on 200 inputs chosen by a library that goes looking for awkward values, which is far more than a few hand-written examples would show. It has not been shown that the property holds for every input. The reasoning in the code (for example the docstring of `min_distance_to_box_km`) is the argument, and the tests check the code against it (CON-031, `tests/conftest.py` for the count).
 

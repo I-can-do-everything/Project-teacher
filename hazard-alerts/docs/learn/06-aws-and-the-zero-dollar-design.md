@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) and [chapter 04](04-the-pipeline-and-the-ledger.md) (the queues, the three tables and the delivery ledger). [Chapter 05](05-the-bot-the-web-page-and-privacy.md) covers the two function URLs from the caller's side.
 
-Checked against commit `1f9b81d` of the code repository.
+Checked against commit `047aa1a` of the code repository.
 
 Read this first. **Nothing has been deployed.** No AWS account has run this stack and no bill exists. In this chapter, "calculated" means arithmetic on numbers in the code and in `docs/COST_PROOF.md`; "proved" means a test or the audit checks it on the synthesized template; "unproven" means only a real deploy can show it. The AWS allowances themselves were not read first-hand during the build (section 2).
 
@@ -115,7 +115,7 @@ A construct hides what it creates. One innocent line, or a library upgrade, can 
         )
 ```
 
-The whole system is the one class `HazardAlertsStack` in `infra/stack.py`, 459 lines. Synthesized with the real `cdk` command on the build machine, it becomes a template of 62 resources:
+The whole system is the one class `HazardAlertsStack` in `infra/stack.py`, 462 lines. Synthesized with the real `cdk` command on the build machine, it becomes a template of 62 resources:
 
 ```text
  7 IAM roles, 7 IAM policies          6 Lambda functions, 6 log groups
@@ -273,7 +273,7 @@ The log group is created first, explicitly, with one week of retention, and then
 
 The right-hand column is each function's permissions, and it is short on purpose. The matcher cannot read the bot token. The poller cannot touch `Deliveries`. A bug or a break-in in one function reaches only what that function was given.
 
-Two timeouts have a reason in the code. The poller's 240 seconds: "The flood poll is the slow one: up to three new cells at two requests each, then the forecast, each with a 20 second timeout." Six profile requests and one forecast request, each taking its full 20 seconds, is 140 seconds. The notifier's 30 seconds is shorter than ten sends at Telegram's 8-second limit each, so `handle_batch` in `src/hazards/handlers/send_telegram.py` checks the clock before each send and, with under 10 seconds left, returns the rest of the batch to the queue untouched.
+Two timeouts have a reason in the code. The poller's 240 seconds: "The flood poll is the slow one: up to three new cells at two requests each, then one forecast request per 50 river cells, each with a 20 second timeout. That is 140 seconds at worst for up to 50 cells. A run that is cut off loses nothing: profiles are saved one by one and the next run carries on." Six profile requests and one forecast request, each taking its full 20 seconds, is the 140 seconds; the comment states its own assumption, that there are no more than 50 river cells. The notifier's 30 seconds is shorter than ten sends at Telegram's 8-second limit each, so `handle_batch` in `src/hazards/handlers/send_telegram.py` checks the clock before each send and, with under 10 seconds left, returns the rest of the batch to the queue untouched (BUG-011 in [chapter 08](08-bugs-and-known-gaps.md)).
 
 > **Docs and code differ.** The plan's budget table says 128 MB. D-14 chose 256 MB, the top of what INV-2 allows, because every function imports pydantic and boto3, "which leaves little room in 128 MB and makes cold starts slow". The projected compute at 256 MB is about 10,000 of the 400,000 free GB-seconds.
 

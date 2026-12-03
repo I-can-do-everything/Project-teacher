@@ -2,10 +2,10 @@
 
 What you will learn:
 
-- The eleven defects recorded during the build and the review after it, each told as a story: what went wrong, how it was found, why it mattered, the fix and the proof
+- The fourteen defects recorded during the build and the reviews after it, each told as a story: what went wrong, how it was found, why it mattered, the fix and the proof
 - Which of them reached the repository and which were caught before the faulty version was ever committed, and what counts as evidence in each case
 - How a property test, a replay of real history and a review of "what do the tests not exercise" each found a bug that ordinary tests missed
-- Why three of the eleven are about the checks themselves (a test, an audit, a lint command) and not about the product
+- Why several of the fourteen are about the checks themselves (a test, an audit, a lint command) and not about the product, and how writing these chapters found three more
 - The two Gate B findings that are not bugs, and the six places where calling the real feeds overturned the build plan
 - The fourteen known gaps, exactly as the code repository lists them, with what closes each one
 - The four decisions that wait for you before a public launch
@@ -13,15 +13,15 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (what the system is). The stories lean on [chapter 02](02-geohash-and-distance.md), [chapter 03](03-the-feeds.md), [chapter 04](04-the-pipeline-and-the-ledger.md), [chapter 05](05-the-bot-the-web-page-and-privacy.md), [chapter 06](06-aws-and-the-zero-dollar-design.md) and [chapter 07](07-tech-stack-and-working-rules.md).
 
-Checked against commit `1f9b81d` of the code repository.
+Checked against commit `047aa1a` of the code repository.
 
 ---
 
 ## 1. How bugs are recorded here
 
-The code repository keeps no bug register, so this chapter is the register. Bugs are numbered `BUG-001` to `BUG-011`. Known gaps keep the numbers they have in the code repository's `docs/PROGRESS.md`, `GAP-01` to `GAP-14`. Decisions keep their numbers from `docs/DECISIONS.md`, `D-01` to `D-20`.
+The code repository keeps no bug register, so this chapter is the register. Bugs are numbered `BUG-001` to `BUG-014`. Known gaps keep the numbers they have in the code repository's `docs/PROGRESS.md`, `GAP-01` to `GAP-14`. Decisions keep their numbers from `docs/DECISIONS.md`, `D-01` to `D-20`.
 
-The whole system was built in one session on 2026-12-02. The repository has six commits, all from that day (times in UTC):
+The whole system was built in one session on 2026-12-02. The repository has seven commits, all from that day (times in UTC):
 
 | Commit | Time | What it added |
 |---|---|---|
@@ -31,12 +31,11 @@ The whole system was built in one session on 2026-12-02. The repository has six 
 | `9632248` | 14:10 | The web page |
 | `5a4bb11` | 14:17 | The documents: decisions, API notes, cost proof, runbook, progress |
 | `1f9b81d` | 18:05 | One fix found in review (BUG-011) |
+| `047aa1a` | 18:22 | Fixes for what writing these chapters found (BUG-013, BUG-014 and section 2.8) |
 
-A bug found while a module was being written was fixed before that module was committed. So for seven of the eleven stories there is no "before" in git: the fix is inside the commit that introduced the code. For those, the evidence is what was seen while building (an error message, a failing example, a screenshot) and the fixed code you can read today. Each such story says so, and where it quotes an old line it labels the line as reconstructed. The other four reached the repository, and their "before" can be read with `git show`.
+A bug found while a module was being written was fixed before that module was committed. So for seven of the fourteen stories there is no "before" in git: the fix is inside the commit that introduced the code. For those, the evidence is what was seen while building (an error message, a failing example, a screenshot) and the fixed code you can read today. Each such story says so, and where it quotes an old line it labels the line as reconstructed. The other seven reached the repository, and their "before" can be read with `git show`. Where a story could be checked again for this chapter, it was: by re-running a calculation, or by running the tests against a throwaway copy of the code with the old line put back. The story says which. Nothing in the code repository was changed to do this.
 
-Where a story could be checked again for this chapter, it was: by re-running a calculation, or by running the tests against a throwaway copy of the code with the old line put back. The story says which. Nothing in the code repository was changed to do this.
-
-One more thing to keep in mind through the whole chapter. Nothing has been deployed to AWS and no message has been sent to Telegram (GAP-02). Every sentence below about what Lambda, SQS, CloudFormation or Telegram "would have done" is reasoned from how those services are documented to behave. None of it was observed.
+Keep one more thing in mind through the whole chapter. Nothing has been deployed to AWS and no message has been sent to Telegram (GAP-02). Every sentence below about what Lambda, SQS, CloudFormation or Telegram "would have done" is reasoned from how those services are documented to behave. None of it was observed.
 
 ## 2. The bugs
 
@@ -90,7 +89,7 @@ def _bisect_index(value: float, low: float, high: float) -> int:
     return index
 ```
 
-As a second safeguard, every candidate range is widened by one row and one column on each side before the exact test runs (for example `col_lo = max(0, _col_of_lon(min(lons)) - 1)` in `cells_covering_geometry`). A spare candidate costs one extra box test. It cannot add a wrong cell to the cover, because each candidate still has to pass the exact test (`_ring_touches_box` for polygons, `min_distance_to_box_km` for circles).
+As a second safeguard, every candidate range is widened by one row and one column on each side before the exact test runs (for example `col_lo = max(0, _col_of_lon(min(lons) - margin_deg) - 1)` in `cells_covering_geometry`; the `margin_deg` in that line came later, with BUG-013). A spare candidate costs one extra box test. It cannot add a wrong cell to the cover, because each candidate still has to pass the exact test (`_ring_touches_box` for polygons, `min_distance_to_box_km` for circles).
 
 **How the fix was proved.** `test_polygon_cover_has_no_false_negatives` and `test_circle_cover_has_no_false_negatives` pass, each on 200 generated inputs per run, and both compare the cover with `geohash.encode`, the function subscribers are stored by. The faulty version never reached the repository: `eb8fe0f` already holds `_bisect_index`.
 
@@ -160,19 +159,16 @@ The first two are right: an advisory, then the upgrade. The next day was a Monda
 
 **The fix.** A flood is now identified by the cell and the day its episode began: `flood-<cell>-<YYYYMMDD>` (the lines marked `+` above). An episode continues while the forecast has been above the 2-year level within the last seven days (`FLOOD_EPISODE_GAP_DAYS = 7` in `src/hazards/common/config.py`). The adapter cannot know by itself which episode a cell is in, so the poller tells it. The episode is kept on the cell's item in the active-cell index, as two fields: `flood_episode` (the day it began) and `flood_seen` (the last day the forecast was above the lowest level).
 
-`src/hazards/handlers/poll_feeds.py`, function `_poll_flood`:
+`src/hazards/handlers/poll_feeds.py`, function `_poll_flood`, inside its loop over the active cells:
 
 ```python
-    for entry in entries:
-        seen[entry.geohash4] = entry.flood_seen
         if entry.flood_episode and entry.flood_seen:
             last = datetime.strptime(entry.flood_seen, "%Y%m%d").replace(tzinfo=UTC).date()
             if (today - last).days <= config.FLOOD_EPISODE_GAP_DAYS:
                 episodes[entry.geohash4] = entry.flood_episode
-    result = open_meteo_flood.fetch(deps.http, profiles, budget, now, episodes)
 ```
 
-After the fetch, `set_flood_episode` in `src/hazards/common/dynamo.py` writes both fields back, at most once per cell per day. A cell with no episode on record, or one last seen more than seven days ago, starts a new episode today.
+The `episodes` map is handed to `open_meteo_flood.fetch`. After the fetch, `set_flood_episode` in `src/hazards/common/dynamo.py` writes both fields back, at most once per cell per day. A cell with no episode on record, or one last seen more than seven days ago, starts a new episode today.
 
 **How the fix was proved.** The same replay, `test_gate_b_2010_indus_flood_escalates_tier_by_tier`, now asserts that the whole flood is two alerts, `[("2010-07-19", "ADVISORY"), ("2010-07-25", "EMERGENCY")]`, and that the episode was tracked to the end: it began on `20100719` and was last seen on `20100820`, the final day of the replay. `test_flood_tiers` in `tests/unit/test_feeds.py` checks the two ways an id is formed: with no episode the id ends in today's date, and with `episode="20261125"` it keeps that date. This bug did reach the repository: `eb8fe0f` holds the week-based identity and `git show 8b6122c` shows the change.
 
@@ -180,13 +176,7 @@ After the fetch, `set_flood_episode` in `src/hazards/common/dynamo.py` writes bo
 
 #### BUG-006. The format test compared an escaped link with the raw one
 
-**What went wrong.** This is a bug in a test. T-FMT-1 in `tests/invariants/test_format.py` proves that every number in an alert comes from the event ([chapter 04](04-the-pipeline-and-the-ledger.md)). To do that it removes what is quoted from the feed (the title and the link) from the alert text and collects the numbers that remain. Its first version removed the link by its raw value.
-
-Reconstructed from the build session, not from a commit:
-
-```python
-    body = text.replace(event.title, "").replace(event.source_url, "")
-```
+**What went wrong.** This is a bug in a test. T-FMT-1 in `tests/invariants/test_format.py` proves that every number in an alert comes from the event ([chapter 04](04-the-pipeline-and-the-ledger.md)). To do that it removes what is quoted from the feed (the title and the link) from the alert text and collects the numbers that remain. Its first version removed the link by its raw value: `text.replace(event.title, "").replace(event.source_url, "")` (reconstructed from the build session, not from a commit).
 
 Alerts are sent to Telegram as HTML, so the templates escape feed text (`escape(str(text), quote=False)` in `src/hazards/templates/common.py`). A GDACS link contains `&`. In the alert it reads `&amp;`. The raw link was therefore not found in the text, nothing was removed, and the event id inside the link was collected as a number.
 
@@ -200,7 +190,7 @@ The event's link is `https://www.gdacs.org/report.aspx?eventtype=FL&eventid=1104
 
 **Why it mattered.** The failure message says an alert contains a figure the event cannot explain, which is exactly the fault T-FMT-1 exists to catch. There were two ways to make it pass. One was to stop escaping the link in the template, which would have let any feed text with `<` or `&` break or alter a message. The other was to find out which side was wrong. The templates were right.
 
-**The fix.** The test now compares the text as a person sees it in Telegram, with the entities decoded.
+**The fix.** The test now compares the text as a person sees it in Telegram, with the entities decoded. The two assertions that the link and title are present use the same decoded form.
 
 `tests/invariants/test_format.py`, function `_numbers_in_body`:
 
@@ -209,11 +199,37 @@ The event's link is `https://www.gdacs.org/report.aspx?eventtype=FL&eventid=1104
     body = html.unescape(text).replace(event.title, "").replace(event.source_url, "")
 ```
 
-The two assertions that the link and title are present use the same decoded form.
-
 **How the fix was proved.** T-FMT-1 passes for all events in both languages. The escaping it could have damaged is pinned separately by `test_feed_text_cannot_inject_markup` in the same file, which feeds a title containing `<b>` and `<a href>` and checks that it arrives as text. Checked again for this chapter with the real event and a distance of 17.4 km: the old comparison leaves the numbers `1104310` and `17`, the new one leaves `17` alone. The failing version of the test never reached the repository.
 
 **Lesson.** When a test fails, there are two suspects, the code and the test. Decide which is wrong before changing either, and make a comparison compare like with like: escaped with escaped, or decoded with decoded.
+
+#### BUG-012. Five new cells per poll, on a cost that was a third too low
+
+**What went wrong.** A cell new to the flood feed is profiled once, with two requests: a search for the river at 28 sample points over the last year, then the river's history since 1997 ([chapter 03](03-the-feeds.md)). `FLOOD_PROFILES_PER_POLL` limits how many cells are profiled in one poll, so that the burst stays under Open-Meteo's cap of 600 weighted calls a minute. The first commit worked the cost out wrongly.
+
+`src/hazards/common/config.py` (`git show 8b6122c`):
+
+```diff
+-# New cells profiled per poll. One profile costs about 104 weighted calls
+-# (28 samples + 76 for the history), so 5 stay under the 600 per minute cap.
+-FLOOD_PROFILES_PER_POLL = 5
++# New cells profiled per poll. One profile costs about 149 weighted calls
++# (73 for a year at 28 sample points + 76 for the history), so 3 stay under
++# the 600 per minute cap.
++FLOOD_PROFILES_PER_POLL = 3
+```
+
+The old comment counted the river search as 28 calls, one per point. But Open-Meteo weights a call by its days as well: `call_weight` in `src/hazards/feeds/open_meteo.py` is locations times `max(1, days / 14 x variables / 10)`. A year of one variable at 28 points is 28 x (365 / 14 x 1 / 10) = 73.0. The history, one point over 10,592 days, is 75.66. One profile is 148.66 weighted calls, not 104. Five of them are 743, four are 595, three are 446.
+
+**How it was found.** The build session's account does not say. The trace is in the diff of `8b6122c`, which corrects the comment and the constant next to the flood-identity fix (BUG-003), and it was found there while this chapter was being written. The arithmetic above was redone for the chapter with `call_weight` itself.
+
+**Why it mattered.** The daily budget was never wrong: `find_river_point` and `build_profile` passed the right weight to the budget in `eb8fe0f` too. What was wrong was the comment and the constant taken from it. Reasoning from the numbers: with five or more new cells waiting, the fifth river search would have taken the minute's total past 600 (594.6 + 73). Open-Meteo would be expected to answer 429. `_poll_flood` treats that as "deferred" and stops profiling, but the forecast request of the same run goes to the same host in the same minute, so it could have been refused too, and the next flood poll is three hours later. None of this was observed: no poll has run against the real API.
+
+**The fix.** Three profiles per poll, 446 weighted calls, which leaves room for the forecast (one weighted call per river cell).
+
+**How the fix was proved.** `test_new_cells_are_profiled_a_few_per_cycle` in `tests/invariants/test_poll_batching.py` gives the poller eight new cells and checks that the first poll profiles exactly `FLOOD_PROFILES_PER_POLL` of them and that three more polls finish the rest. `test_call_weight_matches_the_cost_header_seen_live` in `tests/unit/test_feeds.py` checks the weight formula against costs Open-Meteo reported, including 75.65714 for the 10,592-day request. No test ties the constant to the cap of 600; that link is still a comment. The faulty value was in `eb8fe0f` only.
+
+**Lesson.** A constant derived from arithmetic in a comment is only as right as the arithmetic. Do the sum with the function the code uses, here `call_weight`, not from memory of how the service counts.
 
 ### 2.3 Fixed in 62a99ec
 
@@ -230,18 +246,7 @@ Gate A audit: FAILED
 
 **Why it mattered.** In this direction the failure was harmless: the audit was too strict, and the owner would have been stopped at the first `make deploy` by a message that has nothing to do with cost. The uncomfortable part is the other direction. The tests had proved the audit on a template that is not the one that ships. If the command line had added something that costs money, the tests would have been green all the same.
 
-**The fix.** The type is on the allow-list, with the reason next to it.
-
-`infra/template_assertions.py`:
-
-```python
-        "AWS::Budgets::Budget",
-        # Added by the cdk command line (not by an in-process synth). It
-        # creates nothing: CloudFormation records the CDK version in it.
-        "AWS::CDK::Metadata",
-```
-
-And the `synth` target in the `Makefile` runs the audit on the real output every time (`uv run python -m infra.template_assertions $(TEMPLATE)`, straight after `cdk synth`), so the difference between the two templates cannot hide again.
+**The fix.** The type is on the allow-list, `ALLOWED_TYPES` in `infra/template_assertions.py`, with the reason next to it: "Added by the cdk command line (not by an in-process synth). It creates nothing: CloudFormation records the CDK version in it." And the `synth` target in the `Makefile` runs the audit on the real output every time (`uv run python -m infra.template_assertions $(TEMPLATE)`, straight after `cdk synth`), so the difference between the two templates cannot hide again.
 
 **How the fix was proved.** `test_t_cost_1_no_always_on_compute_or_networking` in `tests/invariants/test_cost.py` asserts `"AWS::CDK::Metadata" in audit.ALLOWED_TYPES`, so the entry cannot be removed by accident. `docs/PROGRESS.md` records that the audit passes on the template from the real `cdk synth` (62 resources). That run was made during the build and was not repeated for this chapter. AWS itself has not checked the template, because nothing was deployed. The faulty version never reached the repository.
 
@@ -257,21 +262,11 @@ And the `synth` target in the `Makefile` runs the audit on the real output every
 WARNING NotificationsWithSubscribers.0.Notification.Threshold: 0.01 is less than the minimum of 0.1 (CloudFormation Validate)
 ```
 
-Checked again for this chapter with a one-resource stack in a scratch folder: a threshold of 0.01 produces this exact warning, and the committed form produces none.
-
 **Why it mattered.** The budgets are the last line of defence of the whole zero-dollar design: if every other guard fails, an e-mail on the first cent is what tells you. A value below the schema's minimum would either have been refused at deploy or left the first-cent alert in doubt. Which of the two was not tried, because nothing was deployed. Either way it was a warning, not an error, and a warning scrolls past.
 
-**The fix.** The limit is one dollar and the thresholds are percentages of it. One per cent of a dollar is the first cent.
+**The fix.** The limit is one dollar and the thresholds are percentages of it. One per cent of a dollar is the first cent. In `infra/budgets.py`, `_notification` now sets `threshold_type="PERCENTAGE"`, and the zero-spend budget asks for `_notification(email, threshold=1, kind="ACTUAL")` and the same for `"FORECASTED"`.
 
-`infra/budgets.py`, where `_notification` now sets `threshold_type="PERCENTAGE"`:
-
-```python
-            # One per cent of one dollar: the first cent.
-            _notification(email, threshold=1, kind="ACTUAL"),
-            _notification(email, threshold=1, kind="FORECASTED"),
-```
-
-**How the fix was proved.** Synthesis no longer prints the warning. `test_alarms_dashboard_budgets_and_metrics_stay_free` in `tests/invariants/test_cost.py` checks that there are two budgets, each with a one-dollar limit and an e-mail subscriber. No test reads the threshold values themselves. And whether AWS sends the e-mail at the first cent is unproven until the stack is deployed; the Gate C table in `docs/COST_PROOF.md` has a line for it. The faulty version never reached the repository.
+**How the fix was proved.** Synthesis no longer prints the warning. Checked again for this chapter with a one-resource stack in a scratch folder: a threshold of 0.01 produces the exact warning above, and the committed form produces none. `test_alarms_dashboard_budgets_and_metrics_stay_free` in `tests/invariants/test_cost.py` checks that there are two budgets, each with a one-dollar limit and an e-mail subscriber. No test reads the threshold values themselves. And whether AWS sends the e-mail at the first cent is unproven until the stack is deployed; the Gate C table in `docs/COST_PROOF.md` has a line for it. The faulty version never reached the repository.
 
 **Lesson.** Read the warnings of the tool that builds your infrastructure as if they were errors. A value the schema calls out of range is a deploy that fails, or a safeguard that is not there.
 
@@ -279,10 +274,12 @@ Checked again for this chapter with a one-resource stack in a scratch folder: a 
 
 **What went wrong.** The poller's handler takes an event such as `{"feeds": ["usgs"]}`. With no `feeds` key it polls all four. The first version wrote that default with `or`.
 
-`src/hazards/handlers/poll_feeds.py`, function `handler`, before the fix (at 8b6122c):
+`src/hazards/handlers/poll_feeds.py`, function `handler` (`git show 62a99ec`):
 
-```python
-    feeds = event.get("feeds") or list(ALL_FEEDS)
+```diff
+-    feeds = event.get("feeds") or list(ALL_FEEDS)
++    # {"feeds": []} polls nothing and only wakes the matcher (used by drills).
++    feeds = event["feeds"] if "feeds" in event else list(ALL_FEEDS)
 ```
 
 In Python an empty list is falsy, so `{"feeds": []}` took the default too: asking for no feeds polled every feed. There was a second fault next to it. A name that is not a feed raised `ValueError: unknown feed 'none'` inside `_poll`, and `run` only catches feed errors, so one bad name failed the whole invocation.
@@ -291,16 +288,7 @@ In Python an empty list is falsy, so `{"feeds": []}` took the default too: askin
 
 **Why it mattered.** With the `or`, every drill would have polled all four feeds as a side effect, spending calls from the day's Open-Meteo budget outside the schedule. With the made-up name, the invocation would have failed before reaching the line that wakes the matcher, and the test alert would have waited for the next scheduled poll.
 
-**The fix.** The default applies only when the key is absent.
-
-`src/hazards/handlers/poll_feeds.py`, function `handler`:
-
-```python
-    # {"feeds": []} polls nothing and only wakes the matcher (used by drills).
-    feeds = event["feeds"] if "feeds" in event else list(ALL_FEEDS)
-```
-
-In `run`, a name that is not in `ALL_FEEDS` is now logged as `feed_unknown`, entered in the summary as `{"error": "unknown"}` and skipped, so the other feeds and the wake-up still happen. `inject_drill` sends `{"feeds": []}`.
+**The fix.** The default applies only when the key is absent (the lines marked `+` above). In `run`, a name that is not in `ALL_FEEDS` is now logged as `feed_unknown`, entered in the summary as `{"error": "unknown"}` and skipped, so the other feeds and the wake-up still happen. `inject_drill` sends `{"feeds": []}`.
 
 **How the fix was proved.** No test in the repository pins either behaviour, so both were run by hand for this chapter against the test world: `run(deps, [])` returns an empty summary, sends no HTTP request and wakes the matcher once; `run(deps, ["none"])` returns `{'none': {'error': 'unknown'}}`, logs `feed_unknown` and still wakes the matcher. The drill itself has never run against a deployed stack. The `or` line did reach the repository: it is in `eb8fe0f` and `8b6122c`, and `git show 62a99ec -- src/hazards/handlers/poll_feeds.py` shows the fix. The draft that sent `["none"]` was never committed.
 
@@ -310,13 +298,7 @@ In `run`, a name that is not in `ALL_FEEDS` is now logged as `feed_unknown`, ent
 
 #### BUG-007. A map tooltip would have parsed feed text as HTML
 
-**What went wrong.** The web page draws each recent hazard on a Leaflet map with a tooltip showing its tier and title. The first version passed the tooltip as a string.
-
-Reconstructed from the build session, not from a commit:
-
-```javascript
-shape.bindTooltip(t("tier_" + hazard.severity) + " · " + hazard.title);
-```
+**What went wrong.** The web page draws each recent hazard on a Leaflet map with a tooltip showing its tier and title. The first version passed the tooltip as a string: `shape.bindTooltip(t("tier_" + hazard.severity) + " · " + hazard.title)` (reconstructed from the build session, not from a commit).
 
 Leaflet treats a string as HTML. The vendored library, `web/vendor/leaflet/leaflet.js`, contains this (minified):
 
@@ -342,13 +324,11 @@ if("string"==typeof e)t.innerHTML=e;else{for(;t.hasChildNodes();)t.removeChild(t
     shape.bindTooltip(label);
 ```
 
-The same review replaced Leaflet's default credit in the corner of the map with a plain link: `map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>')` in `startMap`. The comment above that line gives the reason as "Leaflet's default prefix carries an inline style, which the site's content security policy rightly refuses."
+There is a second half to this story, and it is about a wrong belief. The same review also replaced Leaflet's default credit in the corner of the map with a plain link, `map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>')`, under a comment saying that "Leaflet's default prefix carries an inline style, which the site's content security policy rightly refuses." That went into `9632248`. Writing this chapter meant checking the sentence, and it is not true of the vendored file: in Leaflet 1.9.4 the default prefix is a link with a small inline SVG flag and no `style` attribute. The page was then loaded in headless Chrome 158 behind the real policy, with and without the replacement, and neither run logged a policy violation, while a separate probe page with a real `style` attribute under the same `style-src 'self'` rule did. Commit `047aa1a` deleted the workaround and its comment, so the map now shows Leaflet's own credit. Nothing had been broken. But a comment had been teaching a false fact about a library, and a workaround had been kept alive by it.
 
-> **Observation.** That reason could not be confirmed for this chapter. In the vendored Leaflet 1.9.4 the default prefix is a link with a small inline SVG flag, and it has no `style` attribute. The page was loaded in headless Chrome 158 behind the real policy, once as committed and once with the default prefix restored in a throwaway copy, and neither run logged a policy violation, while a separate probe page with a real `style` attribute under the same `style-src 'self'` rule did. So the replacement is harmless and keeps the credit, but treat the stated reason as unverified.
+**How the fix was proved.** `test_feed_text_is_never_written_as_html` in `tests/unit/test_web.py` reads `web/app.js` and asserts that it never uses `innerHTML`, `insertAdjacentHTML` or `document.write`, and that the tooltip label is set through `textContent`. This is a check of the source text, not of a running browser. The string tooltip never reached the repository; the untrue comment did, from `9632248` to `047aa1a`.
 
-**How the fix was proved.** `test_feed_text_is_never_written_as_html` in `tests/unit/test_web.py` reads `web/app.js` and asserts that it never uses `innerHTML`, `insertAdjacentHTML` or `document.write`, and that the tooltip label is set through `textContent`. This is a check of the source text, not of a running browser. The faulty version never reached the repository.
-
-**Lesson.** When you hand text to a library, find out whether it will treat it as text or as markup. "It takes a string" does not answer that. Review the path of every outside value to the page, including the ones a library writes for you.
+**Lesson.** When you hand text to a library, find out whether it will treat it as text or as markup. "It takes a string" does not answer that. Review the path of every outside value to the page, including the ones a library writes for you. And before working around a library, open the library and look: a belief about what it contains is one `grep` away from being a fact.
 
 #### BUG-008. Dates and coordinates were reordered in the Urdu page
 
@@ -360,24 +340,7 @@ This is the browser following the rules for mixed-direction text. Inside a right
 
 **Why it mattered.** The line tells a reader how fresh the map is, and the line under the place picker tells them which coordinates they chose. Both were wrong in the language the page exists to serve.
 
-**The fix.** Every value put into a sentence goes into its own `<bdi>` element, which tells the browser to lay that value out by itself.
-
-`web/app.js`, function `fill`:
-
-```javascript
-    for (const part of template.split(/(\{\w+\})/)) {
-      const name = part.startsWith("{") ? part.slice(1, -1) : "";
-      if (name && values && name in values) {
-        const value = document.createElement("bdi");
-        value.textContent = values[name];
-        node.append(value);
-      } else if (part) {
-        node.append(part);
-      }
-    }
-```
-
-`fill` is used for the hazard count line (`recent_count`) and for the chosen place (`picked`). Feed titles in the list are handled separately: `eventItem` sets `title.dir = "auto"`, which lets the browser choose the direction from the title's own text.
+**The fix.** Every value put into a sentence goes into its own `<bdi>` element, which tells the browser to lay that value out by itself. `fill` in `web/app.js` walks the sentence template and, for each `{placeholder}`, creates a `bdi` element, sets its `textContent` to the value and appends it. `fill` is used for the hazard count line (`recent_count`) and for the chosen place (`picked`). Feed titles in the list are handled separately: `eventItem` sets `title.dir = "auto"`, which lets the browser choose the direction from the title's own text.
 
 **How the fix was proved.** A second screenshot of the Urdu page showed `2026-12-02 14:08:02 UTC` in the right order. Neither screenshot is stored in the repository, so this rests on the build session's account. What could be checked for this chapter is the structure: the page served by the development server, loaded in headless Chrome, contains `<bdi>37</bdi> hazards, newest first. Updated <bdi>2026-12-02 18:05:42 UTC</bdi>.` No automated test pins the `<bdi>` elements. The faulty version never reached the repository.
 
@@ -399,18 +362,9 @@ uv run ruff check . 2>&1 | tail -2 && ... && git commit
 
 **Why it mattered.** Nothing was broken at run time. The two errors were both in `scripts/dev_server.py`, and both were `# noqa` comments that suppress nothing (the linter's rule RUF100, an unused `noqa` directive). But the working rule of this repository is that `make check` is the only gate and that there is no CI ([chapter 07](07-tech-stack-and-working-rules.md)). A commit that fails the gate means the gate was not what ran. The repository does have a pre-commit configuration with a `ruff check` hook, which `make install` installs. In the build clone no hook was installed (its `.git/hooks` folder holds only git's sample files), so nothing else stood in the way.
 
-**The fix.** Commit `5a4bb11` removed the two comments. `git show 5a4bb11 -- scripts/dev_server.py`:
+**The fix.** Commit `5a4bb11` removed the two comments, `# noqa: S105` and `# noqa: A002` (`git show 5a4bb11 -- scripts/dev_server.py`). The fix to the process is to run the gate as written. In the `Makefile` each check is its own recipe line (`uv run ruff check .` is one of the two lines of the `lint` target), and `make` stops at the first line that fails.
 
-```diff
--os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")  # noqa: S105
-+os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")
--        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-+        def log_message(self, format: str, *args: Any) -> None:
-```
-
-The fix to the process is to run the gate as written. In the `Makefile` each check is its own recipe line (`uv run ruff check .` is one of the two lines of the `lint` target), and `make` stops at the first line that fails.
-
-**How the fix was proved.** Checked for this chapter on an export of each commit: at `9632248`, `ruff check .` prints the two RUF100 errors and `Found 2 errors`, and the same command followed by `| tail -2 && echo` goes on to run the `echo`. At `1f9b81d` it prints `All checks passed!`, and all 173 tests pass.
+**How the fix was proved.** Checked for this chapter on an export of each commit: at `9632248`, `ruff check .` prints the two RUF100 errors and `Found 2 errors`, and the same command followed by `| tail -2 && echo` goes on to run the `echo`. At `047aa1a` it prints `All checks passed!`, and all 177 tests pass.
 
 **Lesson.** Never judge a check by output that passed through a pipe. A pipe keeps the words and throws away the verdict. Run the one command that is the gate (`make check`) and let its exit status decide.
 
@@ -418,16 +372,7 @@ The fix to the process is to run the gate as written. In the `Makefile` each che
 
 #### BUG-011. A slow Telegram could outlast the notifier's time limit
 
-**What went wrong.** The notifier ([chapter 04](04-the-pipeline-and-the-ledger.md)) receives jobs from the notification queue in batches of up to 10 and sends them one after another. Its Lambda function may run for 30 seconds (`NOTIFIER_TIMEOUT` in `infra/stack.py`). Each send to Telegram may wait up to 8 seconds for an answer (`TELEGRAM_TIMEOUT_SECONDS = 8.0` in `src/hazards/common/config.py`). Ten slow answers need 80 seconds. The handler never looked at the clock.
-
-`src/hazards/handlers/send_telegram.py`, before the fix (at 5a4bb11):
-
-```python
-def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return handle_batch(get_deps(), event.get("Records", []))
-```
-
-Lambda passes every handler a `context` object that knows how much time is left. It was received and not passed on.
+**What went wrong.** The notifier ([chapter 04](04-the-pipeline-and-the-ledger.md)) receives jobs from the notification queue in batches of up to 10 and sends them one after another. Its Lambda function may run for 30 seconds (`NOTIFIER_TIMEOUT` in `infra/stack.py`). Each send to Telegram may wait up to 8 seconds for an answer (`TELEGRAM_TIMEOUT_SECONDS = 8.0` in `src/hazards/common/config.py`). Ten slow answers need 80 seconds. The handler never looked at the clock. Lambda passes every handler a `context` object that knows how much time is left; in `src/hazards/handlers/send_telegram.py` at `5a4bb11`, `handler` received it and called `handle_batch(get_deps(), event.get("Records", []))` without it.
 
 **How it was found.** By reading the handlers again and asking what the tests do not exercise. The tests' fake Telegram answers at once, so no test run ever took long enough to matter.
 
@@ -449,15 +394,68 @@ Lambda passes every handler a `context` object that knows how much time is left.
             paused = True
 ```
 
-The jobs not reached are returned as batch item failures, the same mechanism that already handles a rate limit from Telegram. SQS then redelivers those jobs alone.
+The jobs not reached are returned as batch item failures, the same mechanism that already handles a rate limit from Telegram. SQS then redelivers those jobs alone. The same commit raised the poller's limit from 120 to 240 seconds in `infra/stack.py`: the flood poll's worst case is three new cells at two requests each plus one forecast request per 50 river cells, each allowed 20 seconds (`HTTP_TIMEOUT_SECONDS`), which is 140 seconds for up to 50 cells.
 
-The same commit raised the poller's limit from 120 to 240 seconds in `infra/stack.py`. The flood poll's worst case is three new cells at two requests each plus the forecast: seven requests, each allowed 20 seconds (`HTTP_TIMEOUT_SECONDS`), which is 140 seconds.
-
-**How the fix was proved.** `test_a_batch_that_runs_out_of_time_returns_the_rest_untouched` in `tests/invariants/test_dlq.py` gives the handler five jobs and a fake context whose clock reads 29, 20 and then 9 seconds left. Two alerts are sent, the other three jobs come back as failures in order, and a second run sends those three so that every subscriber has exactly one alert. The suite now has 173 tests. What is not proved is the behaviour on AWS itself: no function has run there, so the 30-second limit, the kill and the redelivery are all from reasoning.
+**How the fix was proved.** `test_a_batch_that_runs_out_of_time_returns_the_rest_untouched` in `tests/invariants/test_dlq.py` gives the handler five jobs and a fake context whose clock reads 29, 20 and then 9 seconds left. Two alerts are sent, the other three jobs come back as failures in order, and a second run sends those three so that every subscriber has exactly one alert. What is not proved is the behaviour on AWS itself: no function has run there, so the 30-second limit, the kill and the redelivery are all from reasoning.
 
 **Lesson.** A fake that always answers at once hides every bug that depends on time. For each outside call, multiply its timeout by the number of times one run can make it, and compare the product with the limit of the thing it runs in.
 
-### 2.7 The bugs at a glance
+### 2.7 Found while writing these chapters, fixed in 047aa1a
+
+Writing a chapter means checking every sentence against the code. The writers of [chapter 02](02-geohash-and-distance.md) and of this chapter found the two bugs below and the smaller things in section 2.8 that way.
+
+#### BUG-013. The rounding allowance covered circles but not polygons
+
+**What went wrong.** A subscriber's place is rounded to 0.01 degrees before it is stored (INV-7, [chapter 05](05-the-bot-the-web-page-and-privacy.md)). That can move it by up to 0.79 km. For circles the event model allowed for this from the start: every circle is widened by `ROUNDING_SLACK_KM = 0.8`, "so rounding can add an alert at the very edge of a circle but never remove one". Polygons had no such allowance.
+
+`src/hazards/common/models.py`, in `affected_cells` and `affects` (`git show 047aa1a`):
+
+```diff
+-            return geohash.cells_covering_geometry(self.polygon)
++            return geohash.cells_covering_geometry(self.polygon, ROUNDING_MARGIN_DEG)
+ ...
+-            return geohash.point_in_geometry(lat, lon, self.polygon)
++            return geohash.geometry_near_point(lat, lon, self.polygon, ROUNDING_MARGIN_DEG)
+```
+
+A worked case, computed for this chapter: take a square whose eastern edge is at longitude 68.996, and a subscriber who is really at latitude 27.5, longitude 68.9958, inside it. The stored place is 27.5, 69.0, which is outside. With the lines marked `-`, `affects` tests the stored point and says no. Rounding could also move a stored point into a neighbouring cell that the unwidened cover did not contain.
+
+**How it was found.** While chapter 02 was being written: the rule "rounding never removes an alert" was stated for the event model, and then checked for each kind of area. It held for circles only.
+
+**Why it mattered.** It was latent. No feed sends polygons yet: every GDACS event is a circle (D-07, GAP-09). But the polygon path was written and tested so that real footprints could be added later without touching the matcher. On that day, people at the edge of a cyclone's footprint would have been dropped without any error, the same false negative as BUG-001 from a different cause.
+
+**The fix.** `ROUNDING_MARGIN_DEG = 0.005`, half a rounding step on each axis. The new `geometry_near_point` in `src/hazards/common/geohash.py` asks whether any part of the small box around the stored point is inside the polygon (a box wholly inside a hole still counts as outside). `cells_covering_geometry` takes a `margin_deg` and widens each cell's box by it. To make that possible `_ring_touches_box` was split, and the new `_ring_boundary_crosses_box` is shared by both.
+
+**How the fix was proved.** The property test `test_a_subscriber_inside_a_polygon_is_still_matched_after_rounding` in `tests/unit/test_geo.py` picks a point inside a generated triangle, rounds it with the repository's own `round_coordinate`, and asserts that the stored cell is in the cover and that `affects` is true. Checked for this chapter: with the two old lines put back in a throwaway copy, that test fails. `test_the_rounding_margin_does_not_reach_into_a_hole_or_far_outside` checks the other direction: 0.004 degrees outside an edge matches, 0.006 does not, and the middle of a hole does not. No real polygon event has gone through the system, because no feed has one.
+
+**Lesson.** An invariant stated for one shape must be checked for every shape. A rule proved for circles says nothing about polygons until a test says it.
+
+#### BUG-014. The largest earthquakes would have been rejected as malformed
+
+**What went wrong.** `quake_radius_km` in `src/hazards/common/config.py` returned the plan's formula with no upper limit. The event model refuses a radius above 1,000 km (`Field(ge=0.0, le=1000.0)` on `radius_km` in `src/hazards/common/models.py`). The formula passes 1,000 km at magnitude 9.77, and at 9.9 it gives 1,140 km. The USGS adapter would have built an event with that radius, validation would have failed, and `normalize` in `src/hazards/feeds/usgs.py` would have put the quake on its list of rejected items.
+
+**How it was found.** While chapter 02 was being written, by working the formula out at the top of its range and setting the result beside the model's limit.
+
+**Why it mattered.** It needed a magnitude nobody has measured (the comment in `config.py` puts the largest recorded quake at 9.5, which is 767 km here), or a wrong magnitude in the feed. But the way it would have failed is the worst available: a rejected item is logged and counted, and nobody is alerted. A limit meant to guard against corrupt data would have turned the most extreme real event into silence.
+
+**The fix.** A cap that matches the model's limit: `QUAKE_MAX_RADIUS_KM = 1000.0`, and `quake_radius_km` now ends with `return float(min(QUAKE_MAX_RADIUS_KM, radius))`. The magnitude used in the power is also held at 12 at most (`min(magnitude, 12.0)`).
+
+**How the fix was proved.** `test_the_quake_radius_never_exceeds_what_an_event_may_carry` in `tests/unit/test_geo.py`: magnitude 9.5 gives 767.36 km, 9.9 and 50 give 1000.0, and 6.0 still gives 30.0. Checked for this chapter: the model does refuse a radius of 1,140.2 with "Input should be less than or equal to 1000". The uncapped formula was in every commit before `047aa1a`.
+
+**Lesson.** Where a formula feeds a validated field, make the two ranges meet. Otherwise the validator turns the extreme case into the dropped case. And work a formula out at the ends of its range, not only at typical values.
+
+### 2.8 Smaller things the same review found
+
+These came out of the same reading by the writers of chapters 02 and 08. None changed what the system does for a subscriber, so they are listed without full stories. All are in `047aa1a`.
+
+- **A test with the wrong expected value.** `test_haversine_known_distances` pinned Karachi to Islamabad at 1143.6 km with a tolerance of 1 km. The function gives 1142.74. The tolerance was wide enough to let the wrong figure pass. The test now expects 1142.74 within 0.01.
+- **Two comments with wrong figures.** A test comment gave a cell near the Hindu Kush as about 690 km²; at that latitude it is about 614. The comment on `MAX_COVER_CELLS` spoke of a largest circle of 500 km and about 1,400 cells; the model allows 1,000 km, which needs about 4,300 cells at the equator and about 8,500 at 60 degrees north.
+- **A helper nothing called.** `neighbours_within` in `geohash.py` was removed.
+- **The poller's timeout comment.** It now states its assumption: 140 seconds is the worst case for up to 50 river cells, with one more forecast request per further 50, and a run that is cut off loses nothing because profiles are saved one by one.
+- **Two distances in `docs/DECISIONS.md`.** D-11 gave Chitral and Peshawar as 130 and 300 km from the Gate B earthquake. From the coordinates the test uses they are 116 and 282 (section 3.2).
+- **The poles.** The generated latitudes in the geo property tests stopped at 89.9 degrees. They now reach 90, and `test_circles_at_the_exact_poles_are_covered` was added. No failure at the poles was recorded.
+
+### 2.9 The bugs at a glance
 
 | ID | Bug | Found by | Fixed in | Reached the repository |
 |---|---|---|---|---|
@@ -465,13 +463,16 @@ The same commit raised the poller's limit from 120 to 240 seconds in `infra/stac
 | BUG-002 | The weather adapter counted a request the budget had refused | Re-reading the function | eb8fe0f | No |
 | BUG-003 | Floods named by ISO week alerted again each Monday | The Gate B replay of 2010 | 8b6122c | Yes, in eb8fe0f |
 | BUG-006 | The format test compared an escaped link with the raw one | The test's first run | 8b6122c | No |
+| BUG-012 | Five profiles per poll on an undercounted cost (104, really 149) | Not recorded; traced in the diff for this chapter | 8b6122c | Yes, in eb8fe0f |
 | BUG-004 | The template audit failed on the real `cdk synth` output | Running `make synth` | 62a99ec | No |
 | BUG-005 | A budget threshold of 0.01, below the minimum of 0.1 | A synthesis warning | 62a99ec | No |
 | BUG-010 | `{"feeds": []}` polled every feed; an unknown name failed the run | Writing the drill command | 62a99ec | The `or` line yes, in eb8fe0f and 8b6122c |
-| BUG-007 | A Leaflet tooltip would parse feed text as HTML | Review of feed text reaching the page | 9632248 | No |
+| BUG-007 | A Leaflet tooltip would parse feed text as HTML | Review of feed text reaching the page | 9632248 | The tooltip no; an untrue comment yes, until 047aa1a |
 | BUG-008 | Dates and coordinates reordered in right-to-left text | A screenshot | 9632248 | No |
 | BUG-009 | A lint failure passed a check that ran through a pipe | The linter's own output, after the commit | 5a4bb11 | Yes, in 9632248 |
 | BUG-011 | Ten slow sends could outlast the notifier's 30 seconds | Review of what the tests do not exercise | 1f9b81d | Yes, in every earlier commit |
+| BUG-013 | Rounding could take a subscriber out of a polygon | Writing chapter 02 | 047aa1a | Yes, in every earlier commit (latent) |
+| BUG-014 | A quake radius above 1,000 km failed validation | Writing chapter 02 | 047aa1a | Yes, in every earlier commit |
 
 ## 3. Findings that are not bugs
 
@@ -498,7 +499,7 @@ Two tests pin the result: `test_gate_b_2022_flood_as_the_model_saw_it_at_sukkur_
 
 The plan's radius formula is `R = max(30, 10^(0.43 M - 1.2))` km, and `quake_radius_km` in `src/hazards/common/config.py` implements it as written. Worked out, it gives 30 km up to magnitude 6.2, 43 km at 6.6, 65 km at 7.0 and 129 km at 7.7.
 
-The Gate B earthquake is the real magnitude 6.0 in the Hindu Kush on 2023-01-05, 203 km deep. The replay alerts all 36 test subscribers within 30 km and nobody else, which is what the formula asks for. But the nearest town, Jurm, is 44 km away. Chitral and Peshawar, where such quakes are felt, are 116 and 282 km away (worked out for this chapter with `haversine_km` from the epicentre in the fixture and the coordinates the test uses; `docs/DECISIONS.md` at this commit says 130 and 300, which the code does not support). The replay (`test_gate_b_hindu_kush_m6_matches_everyone_inside_the_radius`) places a subscriber in each of the three and asserts that none of them receives anything, under the comment "Finding D-11: the towns that felt it are outside the plan's 30 km."
+The Gate B earthquake is the real magnitude 6.0 in the Hindu Kush on 2023-01-05, 203 km deep. The replay alerts all 36 test subscribers within 30 km and nobody else, which is what the formula asks for. But the nearest town, Jurm, is 44 km away. Chitral and Peshawar, where such quakes are felt, are 116 and 282 km away. The replay (`test_gate_b_hindu_kush_m6_matches_everyone_inside_the_radius`) places a subscriber in each of the three and asserts that none of them receives anything, under the comment "Finding D-11: the towns that felt it are outside the plan's 30 km."
 
 The formula also takes no account of depth. Whether an alert should reach the people who feel a quake, or only those near its centre, is a question about what the product is for. No amount of code settles it.
 
@@ -564,14 +565,16 @@ It helps to sort them by who can close them.
 
 1. **One rule, one implementation.** The encoder and the cover computed "which cell" in two ways that agree on paper and differ in floating point (BUG-001). The page and the bot avoid the same trap by being tested against each other ([chapter 05](05-the-bot-the-web-page-and-privacy.md)).
 2. **Replay real history across real time.** The week-boundary bug (BUG-003) and both Gate B findings (D-10, D-11) came from running saved real data through the whole pipeline with a moving clock. No unit test with a fixed "now" would have shown any of them.
-3. **Check the checker.** Three of eleven stories are about the checks: a test that compared unlike things (BUG-006), an audit proved on the wrong template (BUG-004), and a lint result lost in a pipe (BUG-009). A green result is a claim about the check as much as about the code.
+3. **Check the checker.** Three stories are about the checks: a test that compared unlike things (BUG-006), an audit proved on the wrong template (BUG-004), and a lint result lost in a pipe (BUG-009). Section 2.8 adds a test whose tolerance hid a wrong expected value. A green result is a claim about the check as much as about the code.
 4. **Test the thing you ship.** The in-process template and the `cdk` template differ by one resource (BUG-004). The fake Telegram and the real one differ by time (BUG-011). Each stand-in is useful, and each hides exactly the property it does not have.
 5. **Time is an input.** Timeouts multiply: ten sends at 8 seconds do not fit in 30 (BUG-011). Write the product down next to the limit.
 6. **Absent and empty are different answers.** `or` cannot tell them apart (BUG-010).
 7. **Outside text is text.** Escape it where it enters HTML (the alert templates), set it as text where it enters a page (BUG-007), and isolate it where direction matters (BUG-008).
 8. **Call the real service before building on a description of it.** Six of the plan's assumptions about the feeds were wrong (section 3.3), and it cost a few read-only requests to learn that on the first day.
-9. **Write down a bug that left no trace.** Seven of these eleven were fixed before their code was committed. Without this chapter the only record of them would be a docstring and a comment or two.
+9. **Write down a bug that left no trace.** Seven of these fourteen were fixed before their code was committed. Without this chapter the only record of them would be a docstring and a comment or two.
 10. **A finding you cannot fix is still a result.** Pin it with a test and hand the decision to the person who owns the product, as with D-10 and D-11. Do not tune a threshold until the drill passes.
+11. **Writing the explanation is a review.** Having to state a rule in plain words, and then find the line that keeps it, found two bugs (BUG-013, BUG-014), the trace of a third (BUG-012), a workaround built on a false belief (BUG-007) and the list in section 2.8, within hours of the build.
+12. **A rule holds only where it is tested.** "Rounding never removes an alert" was true for circles and untested for polygons (BUG-013). A number in a comment is a claim like any other: three here were wrong (BUG-012, section 2.8).
 
 ---
 
@@ -583,7 +586,8 @@ It helps to sort them by who can close them.
 4. Why does `scripts/ops.py inject-drill` invoke the poller at all, and what would each of the two faults in BUG-010 have done to a drill?
 5. In BUG-011, no alert would have been lost or sent twice. So what was the harm, why did no test catch it, and what about the fix is still unproven?
 6. Why are D-10 and D-11 recorded as findings and decisions and not as bugs? What was done in the code so that they cannot be forgotten?
-7. Sort GAP-01 to GAP-14 into those only the owner can close and those that more code would close. Which two do not fit either group?
+7. BUG-013 and BUG-014 were both latent: no polygon event and no magnitude 9.8 quake has ever gone through the system. Why were they still worth fixing, and what do the two have in common with BUG-001?
+8. Sort GAP-01 to GAP-14 into those only the owner can close and those that more code would close. Which two do not fit either group?
 
 <details>
 <summary>Answers</summary>
@@ -594,6 +598,7 @@ It helps to sort them by who can close them.
 4. The raw queue has no trigger (D-01), so a message put on it by hand waits until something wakes the matcher. The poller's `run` in `src/hazards/handlers/poll_feeds.py` does that at its end. With `event.get("feeds") or list(ALL_FEEDS)`, the drill's empty list would have polled all four feeds as a side effect. With the first draft's `{"feeds": ["none"]}`, `_poll` raised `ValueError`, the invocation failed before the matcher was woken, and the test alert would have waited for the next scheduled poll. Now `handler` uses the default only when the key is absent, and `run` logs and skips an unknown name (BUG-010).
 5. A function killed at its time limit returns nothing, so SQS counts the whole batch as failed and every message in it, including those already sent, uses one of its three receives. In a long slowdown good jobs could reach the dead-letter queue. No test caught it because the tests' fake Telegram answers at once. `handle_batch` in `src/hazards/handlers/send_telegram.py` now checks `context.get_remaining_time_in_millis()` against `MIN_MILLIS_FOR_A_SEND` before each send and returns the rest as batch item failures; `test_a_batch_that_runs_out_of_time_returns_the_rest_untouched` in `tests/invariants/test_dlq.py` proves that with a fake clock. Unproven: everything about real Lambda and SQS behaviour, because nothing has been deployed (BUG-011, GAP-02).
 6. Because the code does what the plan says. The flood feed compares the model's discharge with levels fitted to the model's history, and in that data 2022 is below the 2-year level at Sukkur; the radius formula is the plan's own. Changing either is a decision about what the service promises, which is the owner's. Both are pinned by tests in `tests/integration/test_gate_b_drill.py` (the two 2022 replays, and the assertion that Jurm, Chitral and Peshawar receive nothing), recorded in `docs/DECISIONS.md`, and listed as GAP-04 and GAP-05.
-7. Only the owner: GAP-01 (capture a forecast response), GAP-02 (the first deploy), GAP-03 (tick the allowances table), and GAP-04, GAP-05, GAP-06 and GAP-13 (decisions D-10, D-11, D-12 and D-20). More code: GAP-07 (local time), GAP-08 (cross-source matching), GAP-09 (polygons), GAP-11 (re-profiling) and GAP-12 (several places per chat). The two that fit neither: GAP-10 waits for a volcano item to appear in the GDACS feed, and GAP-14 is accepted as a consequence of D-04, with the budgets as the watch on it (`docs/PROGRESS.md`).
+7. Both end in the same failure, a person in danger who gets no alert and no error anywhere, which is the one outcome `geohash.py` names as unacceptable ("no false negatives"). In BUG-013 the stored, rounded point could fall outside a polygon the person is in; `affects` in `src/hazards/common/models.py` now calls `geometry_near_point` with `ROUNDING_MARGIN_DEG`, and the cover is widened by the same margin. In BUG-014 the event itself would have failed validation and been rejected; `quake_radius_km` in `src/hazards/common/config.py` is now capped at `QUAKE_MAX_RADIUS_KM`. Like BUG-001 they sit at an edge (of a polygon, of a formula's range, of a cell) where ordinary examples do not go, and each is now pinned by a test that goes there.
+8. Only the owner: GAP-01 (capture a forecast response), GAP-02 (the first deploy), GAP-03 (tick the allowances table), and GAP-04, GAP-05, GAP-06 and GAP-13 (decisions D-10, D-11, D-12 and D-20). More code: GAP-07 (local time), GAP-08 (cross-source matching), GAP-09 (polygons), GAP-11 (re-profiling) and GAP-12 (several places per chat). The two that fit neither: GAP-10 waits for a volcano item to appear in the GDACS feed, and GAP-14 is accepted as a consequence of D-04, with the budgets as the watch on it (`docs/PROGRESS.md`).
 
 </details>

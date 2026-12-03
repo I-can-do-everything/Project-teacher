@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: Nothing.
 
-Checked against commit `1f9b81d` of the code repository. The state described is that of 2026-12-02: built and tested on one machine, not deployed.
+Checked against commit `047aa1a` of the code repository. The state described is that of 2026-12-02: built and tested on one machine, not deployed.
 
 ---
 
@@ -233,7 +233,7 @@ Magnitude 6.0 is at least 5.5 and below 6.5: tier **watch**.
         radius_km=config.quake_radius_km(magnitude),
 ```
 
-The radius is the plan's formula, `max(30, 10^(0.43 M - 1.2))` km. For M = 6.0 the power is `10^1.38`, about 24, so the floor of 30 wins: **30 km**. The record's other names (`usauto7000j2b9`, `pt23005000`) are kept as aliases, because USGS renames events and a rename must not look like a new earthquake.
+The radius is the plan's formula, `max(30, 10^(0.43 M - 1.2))` km, with a ceiling of 1,000 km, the largest radius an event record may carry. For M = 6.0 the power is `10^1.38`, about 24, so the floor of 30 wins: **30 km**. The record's other names (`usauto7000j2b9`, `pt23005000`) are kept as aliases, because USGS renames events and a rename must not look like a new earthquake.
 
 **Step 3. Onto the first queue.** The poller writes the event as JSON to the raw events queue (`enqueue` in `poll_feeds.py`) and wakes the matcher.
 
@@ -307,11 +307,11 @@ The seven are the system's design in miniature: two about cost, one about the fr
 | INV-6 | Alerts come from fixed templates; no language model writes them | T-FMT-1 | `tests/invariants/test_format.py`, `test_t_fmt_1_every_figure_matches_the_event`: every figure of the event is in the text, and every number in the text is accounted for by the event |
 | INV-7 | Places rounded to about 1 km; `/stop` deletes at once | T-PRIV-1, T-UNSUB-1 | `tests/invariants/test_privacy.py`, `test_t_priv_1_only_rounded_coordinates_are_ever_stored` and `test_t_unsub_1_stop_deletes_the_record_immediately` |
 
-All nine named tests are green at this commit, among 173 tests in all (`docs/PROGRESS.md`). They are run by `make check`, which is the only gate: there is no CI server, by the plan's own rule.
+All nine named tests are green at this commit, among 177 tests in all (`docs/PROGRESS.md`). They are run by `make check`, which is the only gate: there is no CI server, by the plan's own rule.
 
 Two of the promises have a stated edge:
 
-> **Docs and code differ.** INV-4 says "never twice". One case cannot be decided by any record-keeping: the request to Telegram left, and no answer came back. The code retries, because "a repeated alert is a smaller harm than a missing one" (D-09). INV-3's test in the plan expects "exactly 1 weather + 1 flood request"; the first cycle for a new cell makes three flood requests, two of them the one-time study of the cell's river (D-08).
+> **Docs and code differ.** INV-4 says "never twice". One case cannot be decided by any record-keeping: the request to Telegram left, and no answer came back. The code retries, because "a repeated alert is a smaller harm than a missing one" (D-09). INV-3's test in the plan expects "exactly 1 weather + 1 flood request". That holds from a cell's second cycle on. Its first cycle makes three flood requests, two of them the one-time study of the cell's river, and `T-POLL-1` asserts both (D-08).
 
 ### 7.4 What goes wrong without it
 
@@ -402,7 +402,7 @@ You own this system. What you can rely on today, and what you cannot yet, differ
 
 | | State |
 |---|---|
-| Written and tested locally | The four feed adapters, the matcher, the notifier, the bot, the web page, the infrastructure definition, 173 tests, the operator commands |
+| Written and tested locally | The four feed adapters, the matcher, the notifier, the bot, the web page, the infrastructure definition, 177 tests, the operator commands |
 | Generated and audited, not deployed | The infrastructure template (Gate A) |
 | Replayed on saved real data | Two floods, one earthquake, one heatwave (Gate B) |
 | Never run | Anything on AWS. Any message to Telegram. The 7-day burn-in. A real bill |
@@ -494,7 +494,7 @@ The split between `feeds/`, `handlers/` and `common/` is what lets one part be t
 4. The notifier records a claim in the database before it sends, not after. What would go wrong the other way round?
 5. Gate A has "passed locally". What exactly has been shown, and what has not?
 6. Someone says the system is free because AWS gave the account credits. Why is that not what "$0.00 a month" means here?
-7. All 173 tests pass. Name two things about the system that this does not establish.
+7. All 177 tests pass. Name two things about the system that this does not establish.
 
 <details>
 <summary>Answers</summary>

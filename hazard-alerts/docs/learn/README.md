@@ -63,7 +63,7 @@ looking things up at any point.
 | `INV-n` | One of the seven invariants of the build plan | Chapter 01 |
 | `T-...` | A test named in the build plan (`T-COST-1`, `T-DEDUPE-2`, ...) | `tests/invariants/` in the code repository |
 | `P0-nn`, `P1-nn`, ... | A task from the build plan's roadmap | `docs/PROGRESS.md` in the code repository |
-| `D-nn` | A decision taken on the owner's behalf during the build. D-10, D-11, D-12 and D-20 need his answer | `docs/DECISIONS.md` in the code repository |
+| `D-nn` | One of the twenty-one decisions taken on the owner's behalf during the build. D-10, D-11, D-12 and D-20 need his answer | `docs/DECISIONS.md` in the code repository |
 | `ADR-nnnn` | A decision record | `docs/adr/` in the code repository |
 
 ## Where things are
@@ -74,4 +74,4 @@ teaching material never mixes with the code it describes. Paths in the
 chapters are relative to the code repository's root. The build plan is
 [PLAN.md](../../PLAN.md).
 
-<!-- learn: verified-commit=047aa1a date=2026-12-02 -->
+<!-- learn: verified-commit=abb55c5 date=2026-12-02 -->

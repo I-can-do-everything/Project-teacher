@@ -12,7 +12,7 @@ What you will learn:
 
 Before this, read: [chapter 01](01-the-big-picture.md) (the pipeline in one picture, INV-4 and INV-5), [chapter 02](02-geohash-and-distance.md) (cells and covers) and [chapter 03](03-the-feeds.md) (`NormalizedHazardEvent`, severity tiers, aliases, the call budget).
 
-Checked against commit `1f9b81d` of the code repository. Everything here was proved against moto, a library that imitates AWS inside the test process. **Nothing has been deployed and no message has been sent to Telegram.** What SQS, Lambda, DynamoDB and Telegram really do under load is unproven until Gate C. The statements about how AWS bills and polls queues come from `docs/COST_PROOF.md`, which says they were not read first-hand.
+Checked against commit `047aa1a` of the code repository. Everything here was proved against moto, a library that imitates AWS inside the test process. **Nothing has been deployed and no message has been sent to Telegram.** What SQS, Lambda, DynamoDB and Telegram really do under load is unproven until Gate C. The statements about how AWS bills and polls queues come from `docs/COST_PROOF.md`, which says they were not read first-hand.
 
 ---
 
